@@ -26,6 +26,16 @@ Si la page ne s'ouvre pas, autorise le port 8765 dans le pare-feu
 (Ubuntu avec ufw : `sudo ufw allow 8765/tcp` ; Windows : autoriser Python sur
 les réseaux privés).
 
+### Installer sur un téléphone Android (Chrome)
+
+L'adresse IP de l'ordinateur doit être fixe.
+
+1. Dans Chrome, ouvrir `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
+2. Saisir l'adresse affichée par le logiciel (avec `http://` et `:8765`),
+   choisir **Enabled**, puis **Relaunch**.
+3. Ouvrir l'adresse, saisir le code, puis menu **⋮** → **Ajouter à l'écran
+   d'accueil** → **Installer**.
+
 ## Mises à jour
 
 Dans la version installée depuis le dépôt avec `git clone`, clique sur

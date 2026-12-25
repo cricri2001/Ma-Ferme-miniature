@@ -44,6 +44,9 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Code à 6 chiffres obligatoire (`web_code.txt`, jamais versionné) ; toute
   valeur affichée passe par `esc()`.
 - Les fiches sont définies une seule fois dans `schema.py`.
+- Installable depuis Chrome (`pwa.py`) : manifeste, icônes et service worker
+  servis sans code, sans aucune donnée. HTTP local : le téléphone doit déclarer
+  l'origine dans `chrome://flags`. Ne pas changer le port.
 - Diorama en consultation seule : le logiciel réécrit tout le plan à chaque
   sauvegarde.
 

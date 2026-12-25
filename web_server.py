@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import database
+import pwa
 from schema import TABLES
 
 PORT = 8765
@@ -135,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         nav = "<nav>" + "".join(f'<a href="{u}">{t}</a>' for u, t in links) + "</nav>" if menu else ""
         self.reply(("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"
                     "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-                    f"<title>MiniFarm</title><style>{STYLE}</style></head><body>{nav}<main>{content}</main></body></html>"
+                    f"<title>MiniFarm</title>{pwa.HEAD}<style>{STYLE}</style></head><body>{nav}<main>{content}</main></body></html>"
                     ).encode("utf-8"), status=status)
 
     def redirect(self, location, headers=()):
@@ -177,7 +178,22 @@ class Handler(BaseHTTPRequestHandler):
         rows = query(f"SELECT * FROM {table} WHERE id = ?", (int(record_id),))
         return dict(rows[0]) if rows else None
 
+    def public_file(self):
+        """Fichiers d'installation : lisibles sans code, ils ne contiennent aucune donnée."""
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/manifest.webmanifest":
+            self.reply(pwa.MANIFEST.encode("utf-8"), "application/manifest+json")
+        elif path == "/sw.js":
+            self.reply(pwa.SERVICE_WORKER.encode("utf-8"), "text/javascript; charset=utf-8")
+        elif path in ("/icon-192.png", "/icon-512.png"):
+            self.reply(pwa.icon(int(path[6:9])), "image/png")
+        else:
+            return False
+        return True
+
     def do_GET(self):
+        if self.public_file():
+            return
         if not self.logged_in():
             return self.login_page()
         parts = self.parts()
