@@ -14,3 +14,14 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
+
+## Mises à jour
+
+Dans la version installée depuis le dépôt avec `git clone`, clique sur
+**Vérifier les mises à jour** dans la barre latérale. Le logiciel vérifie
+GitHub et propose de télécharger les nouveaux commits. Il ne force jamais
+l'écrasement de modifications locales et conserve la base de données
+`minifarm.db`.
+
+La mise à jour intégrée des exécutables compilés (Windows/Linux) sera ajoutée
+lorsque le projet publiera des versions dans GitHub Releases.
