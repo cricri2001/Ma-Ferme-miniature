@@ -13,7 +13,6 @@ import threading
 import time
 import urllib.parse
 import uuid
-from contextlib import closing
 from email import policy
 from email.parser import BytesParser
 from http.cookies import SimpleCookie
@@ -21,8 +20,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import database
+import diorama_data
 import pwa
-from schema import TABLES
+import records
+import search
+import shapes
+from records import query
+from schema import IMAGE_TABLES, TABLES, format_value, money
 
 PORT = 8765
 
@@ -41,6 +45,7 @@ button,.button{display:block;box-sizing:border-box;width:100%;margin-top:16px;pa
 border:0;border-radius:6px;background:#356b45;color:white;font-size:16px;text-align:center;text-decoration:none}
 .danger{background:#9b3b32}.error{color:#9b3b32;font-weight:700}
 .photo,svg{width:100%;height:auto;border-radius:8px}
+svg{background:white}.filters button{margin-top:8px}
 """
 
 
@@ -58,11 +63,6 @@ def image_type(data):
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return None
-
-
-def query(sql, params=()):
-    with closing(database.connect()) as db, db:
-        return db.execute(sql, params).fetchall()
 
 
 def access_code():
@@ -85,6 +85,21 @@ def local_address():
             return sock.getsockname()[0]
         except OSError:
             return "127.0.0.1"
+
+
+def svg_shape(shape):
+    if shape[0] == "rect":
+        _, x, y, w, h, color = shape
+        return f"<rect x='{x:g}' y='{y:g}' width='{w:g}' height='{h:g}' fill='{color}'/>"
+    if shape[0] == "ellipse":
+        _, x, y, w, h, color = shape
+        return f"<ellipse cx='{x + w / 2:g}' cy='{y + h / 2:g}' rx='{w / 2:g}' ry='{h / 2:g}' fill='{color}'/>"
+    if shape[0] == "polygon":
+        points = " ".join(f"{x:g},{y:g}" for x, y in shape[1])
+        return f"<polygon points='{points}' fill='{shape[2]}'/>"
+    _, x1, y1, x2, y2, color, thickness = shape
+    return (f"<line x1='{x1:g}' y1='{y1:g}' x2='{x2:g}' y2='{y2:g}' stroke='{color}' "
+            f"stroke-width='{thickness:g}'/>")
 
 
 class WebServer(ThreadingHTTPServer):
@@ -201,8 +216,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.home()
         if parts == ["diorama"]:
             return self.diorama()
-        if len(parts) == 2 and parts[0] == "photo":
-            return self.photo(parts[1])
+        if len(parts) == 3 and parts[0] == "photo" and parts[1] in IMAGE_TABLES:
+            record = self.record(parts[1], parts[2])
+            return self.send_image(record["image_path"] if record else None)
+        if len(parts) == 2 and parts[0] == "extra" and parts[1].isdecimal() and len(parts[1]) <= 12:
+            found = query("SELECT path FROM photos WHERE id = ?", (int(parts[1]),))
+            return self.send_image(found[0]["path"] if found else None)
         table = parts[0]
         if table not in TABLES:
             return self.not_found()
@@ -216,24 +235,54 @@ class Handler(BaseHTTPRequestHandler):
         self.form(table, record)
 
     def home(self):
-        cards = "".join(
-            f"<a class='card' href='/{table}'><b>{spec['title']}</b> : "
-            f"{query(f'SELECT COUNT(*) FROM {table}')[0][0]}</a>"
-            for table, spec in TABLES.items())
-        self.page("<h1>Ma ferme miniature</h1>" + cards)
+        figures = records.summary()
+        cards = []
+        for table, spec in TABLES.items():
+            value = figures.get(table + "_value")
+            total = f" — {money(value)}" if value else ""
+            cards.append(f"<a class='card' href='/{table}'><b>{spec['title']}</b> : {figures[table]}{total}</a>")
+        self.page("<h1>Ma ferme miniature</h1>" + "".join(cards))
 
     def listing(self, table):
+        spec = TABLES[table]
+        asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+        text = asked.get("q", "")
+        filters = {key: asked.get(key, "") for key, _, _ in search.filter_fields(spec)}
+        controls = f"<input type='search' name='q' placeholder='Rechercher' value='{esc(text)}'>"
+        for key, label, options in search.filter_fields(spec):
+            controls += f"<select name='{key}'><option value=''>{esc(label)} : tous</option>" + "".join(
+                f"<option{' selected' if o == filters[key] else ''}>{esc(o)}</option>" for o in options) + "</select>"
         cards = []
-        for row in query(f"SELECT * FROM {table} ORDER BY id DESC"):
-            row = dict(row)
-            picture = f"<img src='/photo/{row['id']}' alt=''>" if row.get("image_path") else ""
+        for row in records.rows(table):
+            if not search.matches(row, spec, text, filters):
+                continue
+            picture = f"<img src='/photo/{table}/{row['id']}' alt=''>" if row.get("image_path") else ""
             details = " · ".join(
-                f"{esc(label)} : {esc(row[key])}"
-                for key, label in TABLES[table]["columns"][1:] if row[key] not in (None, ""))
+                f"{esc(label)} : {esc(format_value(key, row[key]))}"
+                for key, label in spec["columns"][1:] if format_value(key, row[key]))
             cards.append(f"<a class='card' href='/{table}/{row['id']}'>{picture}"
                          f"<div><b>{esc(row['name'])}</b><br><small>{details}</small></div></a>")
-        self.page(f"<h1>{TABLES[table]['title']}</h1><a class='button' href='/{table}/nouveau'>＋ Ajouter</a>"
+        self.page(f"<h1>{spec['title']}</h1><a class='button' href='/{table}/nouveau'>＋ Ajouter</a>"
+                  f"<form class='filters' method='get' action='/{table}'>{controls}<button>Filtrer</button></form>"
                   + ("".join(cards) or "<p>Aucune fiche.</p>"))
+
+    def gallery(self, table, record_id):
+        """Photos d'une fiche enregistrée, avec ajout et suppression."""
+        base = f"/{table}/{record_id}"
+        content = "<h2>Photos</h2>"
+        for photo in records.all_photos(table, record_id):
+            source = f"/extra/{photo['id']}" if photo["id"] else f"/photo/{table}/{record_id}"
+            content += f"<a href='{source}'><img class='photo' src='{source}' alt='Photo'></a>"
+            if photo["id"]:
+                content += (f"<form method='post' action='{base}/photos/{photo['id']}/principale'>"
+                            "<button>Choisir comme principale</button></form>")
+            content += (f"<form method='post' action='{base}/photos/{photo['id']}/supprimer' "
+                        "onsubmit=\"return confirm('Supprimer cette photo ?')\">"
+                        "<button class='danger'>Supprimer la photo</button></form>")
+        return content + (f"<form method='post' action='{base}/photos' enctype='multipart/form-data'>"
+                          "<label>Ajouter des photos</label>"
+                          "<input type='file' name='image' accept='image/*' multiple required>"
+                          "<button>Envoyer</button></form>")
 
     def form(self, table, record, message="", status=200):
         record_id = record.get("id")
@@ -241,8 +290,8 @@ class Handler(BaseHTTPRequestHandler):
         for key, label, kind, options in TABLES[table]["fields"]:
             value = record.get(key, "")
             if kind == "image":
-                if record_id and record.get("image_path"):
-                    rows.append(f"<img class='photo' src='/photo/{record_id}' alt='Photo actuelle'>")
+                if record_id:
+                    continue  # les photos sont gérées dans la galerie
                 widget = "<input type='file' name='image' accept='image/*'>"
             elif kind == "choice":
                 choices = options + ([value] if value and value not in options else [])
@@ -256,54 +305,83 @@ class Handler(BaseHTTPRequestHandler):
                 widget = f"<input name='{key}' value='{esc(value)}'>"
             rows.append(f"<label>{esc(label)}</label>{widget}")
         target = f"/{table}/{record_id}" if record_id else f"/{table}/nouveau"
-        delete = ""
+        extra = ""
         if record_id:
-            delete = (f"<form method='post' action='/{table}/{record_id}/supprimer' "
+            if table in IMAGE_TABLES:
+                extra += self.gallery(table, record_id)
+            if table == "wishlist":
+                extra += (f"<form method='post' action='/wishlist/{record_id}/acheter' "
+                          "onsubmit=\"return confirm('Ajouter au matériel ?')\">"
+                          "<button>Acheté : ajouter au matériel</button></form>")
+            extra += (f"<form method='post' action='/{table}/{record_id}/supprimer' "
                       "onsubmit=\"return confirm('Supprimer cet élément ?')\">"
-                      "<button class='danger'>Supprimer</button></form>")
+                      "<button class='danger'>Supprimer la fiche</button></form>")
         self.page(f"<h1>{TABLES[table]['title']}</h1><p class='error'>{esc(message)}</p>"
                   f"<form method='post' action='{target}' enctype='multipart/form-data'>"
-                  + "".join(rows) + "<button>Enregistrer</button></form>" + delete, status=status)
+                  + "".join(rows) + "<button>Enregistrer</button></form>" + extra, status=status)
 
-    def photo(self, record_id):
-        record = self.record("equipment", record_id)
-        path = Path(record["image_path"]) if record and record["image_path"] else None
+    def send_image(self, stored):
+        path = Path(stored) if stored else None
         if path is None or not path.is_file():
             return self.not_found()
         data = path.read_bytes()
         self.reply(data, image_type(data) or "application/octet-stream")
 
     def diorama(self):
-        colors = {"Parcelle": "#a8c98d", "Bâtiment": "#c6b49b"}
-        shapes = "".join(
-            f"<rect x='{r['x']:.0f}' y='{r['y']:.0f}' width='{r['width']:.0f}' height='{r['height']:.0f}' "
-            f"fill='{colors.get(r['kind'], '#dddddd')}' stroke='#55715a' stroke-width='2'/>"
-            for r in query("SELECT kind, x, y, width, height FROM diorama_items ORDER BY id"))
-        self.page("<h1>Diorama</h1><p>Consultation seule : le plan se modifie sur l'ordinateur.</p>"
-                  "<svg viewBox='0 0 1000 650'><rect x='20' y='20' width='950' height='600' "
-                  f"fill='#dcebd3' stroke='#55715a' stroke-width='2'/>{shapes}</svg>")
+        width, depth = diorama_data.table_size()
+        content = ""
+        for item in diorama_data.load_items():
+            x, y, w, h = item["x"], item["y"], item["width"], item["height"]
+            name = item["name"]
+            size = max(0.8, min(3.5, w / max(len(name), 1) * 1.6, h * 0.3))
+            drawn = "".join(svg_shape(s) for s in shapes.drawing(shapes.style_of(item["kind"], item["detail"]), w, h))
+            content += (f"<g transform='translate({x:g} {y:g}) rotate({item['rotation'] or 0:g} {w / 2:g} {h / 2:g})'>"
+                        f"{drawn}<text x='{w / 2:g}' y='{h / 2:g}' font-size='{size:g}' text-anchor='middle' "
+                        "dominant-baseline='middle' stroke='white' stroke-width='0.7' paint-order='stroke'>"
+                        f"{esc(name)}</text></g>")
+        self.page(f"<h1>Diorama</h1><p>Table de {width:g} × {depth:g} cm. Consultation seule.</p>"
+                  f"<svg viewBox='-2 -2 {width + 4:g} {depth + 4:g}'><rect width='{width:g}' height='{depth:g}' "
+                  f"fill='#dcebd3' stroke='#55715a' stroke-width='0.6'/>{content}</svg>")
 
     # ----- écriture -----
     def read_form(self, limit=None):
-        """Renvoie (champs texte, contenu du fichier envoyé)."""
+        """Renvoie (champs texte, liste des fichiers envoyés)."""
         length = int(self.headers.get("Content-Length") or 0)
         if length < 0 or (limit and length > limit):
             raise ValueError("Envoi trop volumineux")
         body = self.rfile.read(length)
         content_type = self.headers.get("Content-Type", "")
         if not content_type.startswith("multipart/form-data"):
-            return dict(urllib.parse.parse_qsl(body.decode("utf-8"), keep_blank_values=True)), b""
+            return dict(urllib.parse.parse_qsl(body.decode("utf-8"), keep_blank_values=True)), []
         message = BytesParser(policy=policy.HTTP).parsebytes(
             b"Content-Type: " + content_type.encode("latin-1") + b"\r\n\r\n" + body)
-        values, upload = {}, b""
+        values, uploads = {}, []
         for part in message.iter_parts():
             name = part.get_param("name", header="content-disposition")
             data = part.get_payload(decode=True) or b""
             if name == "image":
-                upload = data
+                if data:
+                    uploads.append(data)
             elif name:
                 values[name] = data.decode("utf-8", "replace")
-        return values, upload
+        return values, uploads
+
+    def store_images(self, uploads):
+        """Enregistre les fichiers après avoir vérifié que tous sont des images."""
+        types = [image_type(data) for data in uploads]
+        if not all(types):
+            raise ValueError("Ce fichier n'est pas une image reconnue.")
+        self.server.image_folder.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for data, mime in zip(uploads, types):
+            path = self.server.image_folder / f"{uuid.uuid4()}.{mime.split('/')[1]}"
+            path.write_bytes(data)
+            paths.append(str(path))
+        return paths
+
+    def done(self, location):
+        self.server.revision += 1
+        self.redirect(location)
 
     def do_POST(self):
         origin = self.headers.get("Origin")
@@ -321,16 +399,35 @@ class Handler(BaseHTTPRequestHandler):
             record = {} if parts[1] == "nouveau" else self.record(table, parts[1])
             if record is None:
                 return self.not_found()
-            values, upload = self.read_form()
-            if parts[2:] == ["supprimer"] and record:
-                return self.delete(table, record)
+            values, uploads = self.read_form()
             if len(parts) == 2:
-                return self.save(table, record, values, upload)
+                return self.save(table, record, values, uploads)
+            if record:
+                return self.action(table, record["id"], parts[2:], uploads)
             self.not_found()
         except (ValueError, UnicodeError) as error:
             self.page(f"<p class='error'>{esc(error)}</p>", status=400)
 
-    def save(self, table, record, values, upload):
+    def action(self, table, record_id, action, uploads):
+        back = f"/{table}/{record_id}"
+        if action == ["supprimer"]:
+            records.delete(table, record_id)
+            return self.done("/" + table)
+        if action == ["acheter"] and table == "wishlist":
+            records.buy_wish(record_id)
+            return self.done("/equipment")
+        if table in IMAGE_TABLES and action == ["photos"]:
+            for path in self.store_images(uploads):
+                records.add_photo(table, record_id, path, "Photo envoyée depuis le téléphone")
+            return self.done(back)
+        if table in IMAGE_TABLES and len(action) == 3 and action[0] == "photos" and action[1].isdecimal():
+            change = {"supprimer": records.remove_photo, "principale": records.set_main_photo}.get(action[2])
+            if change:
+                change(table, record_id, int(action[1]))
+                return self.done(back)
+        self.not_found()
+
+    def save(self, table, record, values, uploads):
         data = {}
         for key, _, kind, _ in TABLES[table]["fields"]:
             if kind == "image" or key not in values:
@@ -344,16 +441,11 @@ class Handler(BaseHTTPRequestHandler):
                 data[key] = values[key].strip()
         if not data.get("name"):
             return self.form(table, {**record, **data}, "Merci de renseigner le nom.", 400)
-        old_image = ""
-        if upload and table == "equipment":
-            mime = image_type(upload)
-            if not mime:
-                return self.form(table, {**record, **data}, "Ce fichier n'est pas une image reconnue.", 400)
-            self.server.image_folder.mkdir(parents=True, exist_ok=True)
-            path = self.server.image_folder / f"{uuid.uuid4()}.{mime.split('/')[1]}"
-            path.write_bytes(upload)
-            data["image_path"], data["image_credit"] = str(path), "Photo envoyée depuis le téléphone"
-            old_image = record.get("image_path")
+        if uploads and not record and table in IMAGE_TABLES:
+            if not all(image_type(u) for u in uploads):
+                return self.form(table, data, "Ce fichier n'est pas une image reconnue.", 400)
+            data["image_path"] = self.store_images(uploads[:1])[0]
+            data["image_credit"] = "Photo envoyée depuis le téléphone"
         keys = list(data)
         if record:
             query(f"UPDATE {table} SET {', '.join(k + ' = ?' for k in keys)} WHERE id = ?",
@@ -361,14 +453,4 @@ class Handler(BaseHTTPRequestHandler):
         else:
             query(f"INSERT INTO {table} ({', '.join(keys)}) VALUES ({', '.join('?' for _ in keys)})",
                   list(data.values()))
-        if old_image:
-            Path(old_image).unlink(missing_ok=True)
-        self.server.revision += 1
-        self.redirect("/" + table)
-
-    def delete(self, table, record):
-        query(f"DELETE FROM {table} WHERE id = ?", (record["id"],))
-        if record.get("image_path"):
-            Path(record["image_path"]).unlink(missing_ok=True)
-        self.server.revision += 1
-        self.redirect("/" + table)
+        self.done("/" + table)

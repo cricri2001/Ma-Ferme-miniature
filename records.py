@@ -1,0 +1,120 @@
+"""Opérations sur les fiches et leurs photos, communes au logiciel et au téléphone."""
+import datetime
+from contextlib import closing
+from pathlib import Path
+
+import database
+from schema import IMAGE_TABLES, TABLES
+
+
+def query(sql, params=()):
+    """Exécute une requête, valide et ferme la connexion."""
+    with closing(database.connect()) as db, db:
+        return [dict(row) for row in db.execute(sql, params).fetchall()]
+
+
+def get(table, record_id):
+    rows = query(f"SELECT * FROM {table} WHERE id = ?", (record_id,))
+    return rows[0] if rows else None
+
+
+def rows(table):
+    return query(f"SELECT * FROM {table} ORDER BY id DESC")
+
+
+def _unlink(path):
+    if path:
+        Path(path).unlink(missing_ok=True)
+
+
+def extra_photos(table, record_id):
+    return query("SELECT * FROM photos WHERE owner_table = ? AND owner_id = ? ORDER BY id",
+                 (table, record_id))
+
+
+def all_photos(table, record_id):
+    """Photo principale (identifiant 0) puis photos supplémentaires."""
+    record = get(table, record_id)
+    main = []
+    if record and record.get("image_path"):
+        main = [{"id": 0, "path": record["image_path"], "credit": record["image_credit"]}]
+    return main + extra_photos(table, record_id)
+
+
+def _set_cover(table, record_id, path, credit):
+    query(f"UPDATE {table} SET image_path = ?, image_credit = ? WHERE id = ?", (path, credit, record_id))
+
+
+def add_photo(table, record_id, path, credit=""):
+    record = get(table, record_id)
+    if table not in IMAGE_TABLES or record is None:
+        _unlink(path)
+    elif not record["image_path"]:
+        _set_cover(table, record_id, path, credit)
+    else:
+        query("INSERT INTO photos (owner_table, owner_id, path, credit) VALUES (?, ?, ?, ?)",
+              (table, record_id, path, credit))
+
+
+def set_main_photo(table, record_id, photo_id):
+    """Échange une photo supplémentaire avec la photo principale."""
+    record = get(table, record_id)
+    photo = next((p for p in extra_photos(table, record_id) if p["id"] == photo_id), None)
+    if record is None or photo is None:
+        return
+    if record["image_path"]:
+        query("UPDATE photos SET path = ?, credit = ? WHERE id = ?",
+              (record["image_path"], record["image_credit"], photo_id))
+    else:
+        query("DELETE FROM photos WHERE id = ?", (photo_id,))
+    _set_cover(table, record_id, photo["path"], photo["credit"])
+
+
+def remove_photo(table, record_id, photo_id):
+    photo = next((p for p in all_photos(table, record_id) if p["id"] == photo_id), None)
+    if photo is None:
+        return
+    if photo_id:
+        query("DELETE FROM photos WHERE id = ?", (photo_id,))
+    else:
+        remaining = extra_photos(table, record_id)
+        first = remaining[0] if remaining else {"id": None, "path": "", "credit": ""}
+        _set_cover(table, record_id, first["path"], first["credit"])
+        if first["id"]:
+            query("DELETE FROM photos WHERE id = ?", (first["id"],))
+    _unlink(photo["path"])
+
+
+def delete(table, record_id):
+    if table in IMAGE_TABLES:
+        for photo in all_photos(table, record_id):
+            _unlink(photo["path"])
+        query("DELETE FROM photos WHERE owner_table = ? AND owner_id = ?", (table, record_id))
+    query(f"DELETE FROM {table} WHERE id = ?", (record_id,))
+
+
+def buy_wish(record_id):
+    """Déplace un souhait vers le matériel, avec ses photos, en une seule transaction."""
+    with closing(database.connect()) as db, db:
+        wish = db.execute("SELECT * FROM wishlist WHERE id = ?", (record_id,)).fetchone()
+        if wish is None:
+            return None
+        notes = "\n".join(part for part in (wish["notes"], wish["shop"] and "Acheté chez : " + wish["shop"]) if part)
+        new_id = db.execute(
+            "INSERT INTO equipment (name, brand, category, scale, reference, condition, notes, price, "
+            "purchase_date, image_path, image_credit) VALUES (?, ?, ?, ?, ?, 'Neuf', ?, ?, ?, ?, ?)",
+            (wish["name"], wish["brand"], wish["category"], wish["scale"], wish["reference"], notes,
+             wish["price"], datetime.date.today().strftime("%d/%m/%Y"), wish["image_path"], wish["image_credit"])
+        ).lastrowid
+        db.execute("UPDATE photos SET owner_table = 'equipment', owner_id = ? "
+                   "WHERE owner_table = 'wishlist' AND owner_id = ?", (new_id, record_id))
+        db.execute("DELETE FROM wishlist WHERE id = ?", (record_id,))
+    return new_id
+
+
+def summary():
+    """Chiffres du tableau de bord."""
+    result = {name: query(f"SELECT COUNT(*) AS n FROM {name}")[0]["n"] for name in TABLES}
+    for name in ("equipment", "wishlist"):
+        result[name + "_value"] = query(f"SELECT TOTAL(price) AS v FROM {name}")[0]["v"]
+    return result

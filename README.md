@@ -15,6 +15,16 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Fonctions
+
+- Matériel et liste de souhaits : recherche, filtres, fiche détaillée avec
+  plusieurs photos, prix et date d'achat. « Acheté » déplace un souhait vers le
+  matériel.
+- Diorama à l'échelle (en cm) : ajout des bâtiments, parcelles et matériels
+  enregistrés, dessin selon le type ou la culture, rotation, dimensions,
+  suppression d'un élément, taille de la table.
+- Bouton « Icône sur le bureau » pour lancer le logiciel sans terminal.
+
 ## Depuis le téléphone
 
 Au lancement, la barre latérale affiche une adresse et un code. Sur un

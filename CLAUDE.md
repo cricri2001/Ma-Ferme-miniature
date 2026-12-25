@@ -27,9 +27,21 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   supprime que la photo nouvellement choisie.
 - Supprimer un équipement supprime aussi sa photo.
 
-### Diorama
-- Plan sauvegardé dans `diorama_items` après ajout, déplacement ou effacement.
-- « Effacer le plan » demande confirmation. La zone de travail est fixe.
+### Listes et fiches (`ui_records.py`, `records.py`, `search.py`)
+- Recherche sans accents ni casse, filtres par choix ; une ligne masquée ne
+  reste jamais sélectionnée.
+- Photo principale dans `image_path`, photos supplémentaires dans `photos`.
+  Toute suppression passe par `records` pour effacer aussi les fichiers.
+- Souhaits (`wishlist`) : « Acheté » déplace la fiche et ses photos.
+
+### Diorama (`ui_diorama.py`, `diorama_data.py`, `shapes.py`)
+- Unités en centimètres ; table 190 × 120 cm par défaut, modifiable.
+- L'ancien plan est converti une seule fois (`settings.diorama_unit`).
+- Ajout des bâtiments, parcelles et matériels enregistrés ; le dessin dépend du
+  type de bâtiment, de la culture ou de la catégorie. Les fiches liées gardent
+  leur nom et leur type à jour.
+- `shapes.py` sert au logiciel et au téléphone : un seul endroit pour les dessins.
+- « Effacer le plan » demande confirmation.
 
 ### Menu
 - Boutons de navigation exclusifs (`QButtonGroup`), titres en français.
@@ -49,6 +61,7 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   l'origine dans `chrome://flags`. Ne pas changer le port.
 - Diorama en consultation seule : le logiciel réécrit tout le plan à chaque
   sauvegarde.
+- Icône de bureau : `shortcut.py`, écrit uniquement hors du dépôt.
 
 ### Base de données (`database.py`)
 - Depuis les sources : `minifarm.db` à côté du code. Version compilée : dossier
