@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGraphicsRectItem, QHeaderView
 )
 from database import connect, initialize
+from update_manager import check_for_updates
 
 
 STYLE = """
@@ -254,6 +255,10 @@ class MainWindow(QMainWindow):
             sidebar.addWidget(button)
             if index == 0:
                 self.nav_home = button
+        update_button = QPushButton("↻  Vérifier les mises à jour")
+        update_button.setObjectName("nav")
+        update_button.clicked.connect(lambda: check_for_updates(self))
+        sidebar.addWidget(update_button)
         sidebar.addStretch()
         foot = QLabel("Version 0.1.0 • Échelle 1/32")
         foot.setStyleSheet("color:#c8d6ca; padding:10px;")
