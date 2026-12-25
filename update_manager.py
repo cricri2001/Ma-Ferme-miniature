@@ -1,8 +1,9 @@
 """Mise à jour de la version source depuis le dépôt GitHub officiel."""
 import subprocess
+import sys
 from pathlib import Path
 
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 REPOSITORY_URL = "https://github.com/cricri2001/Ma-Ferme-miniature.git"
 
@@ -16,6 +17,15 @@ def _git(project_dir, *args):
         timeout=120,
         check=False,
     )
+
+
+def _restart(project_dir):
+    """Lance une nouvelle instance de l'application puis ferme celle-ci."""
+    subprocess.Popen(
+        [sys.executable, str(project_dir / "main.py"), *sys.argv[1:]],
+        cwd=project_dir,
+    )
+    QApplication.quit()
 
 
 def check_for_updates(parent=None):
@@ -99,6 +109,9 @@ def check_for_updates(parent=None):
     if answer != QMessageBox.Yes:
         return
 
+    requirements = project_dir / "requirements.txt"
+    old_requirements = requirements.read_bytes() if requirements.exists() else b""
+
     pull = _git(project_dir, "pull", "--ff-only", "origin", branch_name)
     if pull.returncode != 0:
         QMessageBox.warning(
@@ -109,9 +122,26 @@ def check_for_updates(parent=None):
         )
         return
 
+    new_requirements = requirements.read_bytes() if requirements.exists() else b""
+    if new_requirements != old_requirements:
+        QMessageBox.information(
+            parent,
+            "Mise à jour terminée",
+            "Les dépendances ont changé. Ferme le logiciel, lance "
+            "« pip install -r requirements.txt », puis relance-le.",
+        )
+        return
+
     QMessageBox.information(
         parent,
         "Mise à jour terminée",
-        "MiniFarm Manager a été mis à jour. Ferme puis relance le logiciel "
-        "pour utiliser la nouvelle version.\n\n" + pull.stdout.strip(),
+        "MiniFarm Manager a été mis à jour et va redémarrer.",
     )
+    try:
+        _restart(project_dir)
+    except OSError as error:
+        QMessageBox.warning(
+            parent,
+            "Redémarrage impossible",
+            "Ferme puis relance le logiciel manuellement.\n\n" + str(error),
+        )

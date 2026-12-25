@@ -21,7 +21,8 @@ Dans la version installée depuis le dépôt avec `git clone`, clique sur
 **Vérifier les mises à jour** dans la barre latérale. Le logiciel vérifie
 GitHub et propose de télécharger les nouveaux commits. Il ne force jamais
 l'écrasement de modifications locales et conserve la base de données
-`minifarm.db`.
+`minifarm.db`. Après une mise à jour, l'application redémarre toute seule
+(sauf si les dépendances ont changé).
 
 La mise à jour intégrée des exécutables compilés (Windows/Linux) sera ajoutée
 lorsque le projet publiera des versions dans GitHub Releases.

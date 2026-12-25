@@ -1,8 +1,29 @@
 """Couche SQLite de MiniFarm Manager."""
 from pathlib import Path
+import os
+import shutil
 import sqlite3
+import sys
 
-DB_PATH = Path(__file__).resolve().parent / "minifarm.db"
+
+def _database_path():
+    """À côté des sources ; dans le dossier utilisateur pour la version compilée."""
+    local = Path(__file__).resolve().parent / "minifarm.db"
+    if not getattr(sys, "frozen", False):
+        return local
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    folder = base / "MiniFarmManager"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "minifarm.db"
+    if not target.exists() and local.exists():
+        shutil.copy2(local, target)
+    return target
+
+
+DB_PATH = _database_path()
 
 
 def connect():
@@ -24,7 +45,8 @@ def initialize():
             reference TEXT DEFAULT '',
             condition TEXT DEFAULT 'Bon état',
             notes TEXT DEFAULT '',
-            image_path TEXT DEFAULT ''
+            image_path TEXT DEFAULT '',
+            image_credit TEXT DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS fields (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -53,5 +75,6 @@ def initialize():
         );
         """)
         columns = {row["name"] for row in db.execute("PRAGMA table_info(equipment)")}
-        if "image_path" not in columns:
-            db.execute("ALTER TABLE equipment ADD COLUMN image_path TEXT DEFAULT ''")
+        for column in ("image_path", "image_credit"):
+            if column not in columns:
+                db.execute(f"ALTER TABLE equipment ADD COLUMN {column} TEXT DEFAULT ''")

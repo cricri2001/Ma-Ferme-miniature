@@ -1,14 +1,21 @@
 """Recherche d’images de machines sur Wikimedia Commons."""
+import html
 import json
+import re
 import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize, QStandardPaths
 from PySide6.QtGui import QPixmap, QIcon
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLineEdit, QPushButton, QListWidget, QListWidgetItem, QLabel, QMessageBox, QStandardPaths
+from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLineEdit, QPushButton, QListWidget, QListWidgetItem, QLabel, QMessageBox
 
 API = "https://commons.wikimedia.org/w/api.php"
+
+def _plain_text(value):
+    """Retire les balises HTML renvoyées par Wikimedia (auteur, licence)."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", str(value))).split())
+
 
 def search_commons_images(query, limit=12):
     params = {"action":"query","format":"json","generator":"search","gsrsearch":query + " filetype:bitmap","gsrnamespace":6,"gsrlimit":limit,"prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":360}
@@ -20,7 +27,7 @@ def search_commons_images(query, limit=12):
     for page in payload.get("query", {}).get("pages", {}).values():
         info = (page.get("imageinfo") or [{}])[0]
         metadata = info.get("extmetadata", {})
-        results.append({"title":page.get("title","Image"), "thumb":info.get("thumburl") or info.get("url"), "url":info.get("descriptionurl",""), "license":metadata.get("LicenseShortName",{}).get("value","Licence non précisée"), "artist":metadata.get("Artist",{}).get("value","Auteur non précisé")})
+        results.append({"title":page.get("title","Image"), "thumb":info.get("thumburl") or info.get("url"), "url":info.get("descriptionurl",""), "license":_plain_text(metadata.get("LicenseShortName",{}).get("value","Licence non précisée")), "artist":_plain_text(metadata.get("Artist",{}).get("value","Auteur non précisé"))})
     return results
 
 class ImageSearchDialog(QDialog):
@@ -29,7 +36,7 @@ class ImageSearchDialog(QDialog):
         self.setWindowTitle("Rechercher une photo — Wikimedia Commons")
         self.resize(620, 480)
         self.selected_path = ""
-        self.selected_source = ""
+        self.selected_credit = ""
         layout = QVBoxLayout(self)
         self.search = QLineEdit(query)
         self.search.setPlaceholderText("Ex. John Deere 6155R")
@@ -41,7 +48,7 @@ class ImageSearchDialog(QDialog):
         layout.addLayout(bar)
         layout.addWidget(QLabel("Choisis une image parmi les résultats libres de Wikimedia Commons :"))
         self.results = QListWidget()
-        self.results.setIconSize(__import__("PySide6.QtCore", fromlist=["QSize"]).QSize(120, 90))
+        self.results.setIconSize(QSize(120, 90))
         layout.addWidget(self.results, 1)
         self.status = QLabel("Les images sont proposées avec leur source et leur licence.")
         layout.addWidget(self.status)
@@ -52,7 +59,8 @@ class ImageSearchDialog(QDialog):
         cancel.clicked.connect(self.reject)
         actions.addStretch(); actions.addWidget(choose); actions.addWidget(cancel)
         layout.addLayout(actions)
-        self.run_search()
+        if query:
+            self.run_search()
 
     def run_search(self):
         query = self.search.text().strip()
@@ -96,10 +104,11 @@ class ImageSearchDialog(QDialog):
             if not pixmap.loadFromData(data): raise ValueError("Format d’image non reconnu")
             folder = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "equipment_images"
             folder.mkdir(parents=True, exist_ok=True)
-            path = folder / (str(uuid.uuid4()) + ".jpg")
-            path.write_bytes(data)
+            path = folder / (str(uuid.uuid4()) + ".png")
+            if not pixmap.save(str(path), "PNG"):
+                raise OSError("Impossible d’enregistrer l’image")
             self.selected_path = str(path)
-            self.selected_source = match["url"]
+            self.selected_credit = " — ".join([match["title"], match["artist"], match["license"], match["url"]])
             self.accept()
         except Exception as error:
             QMessageBox.warning(self, "Téléchargement impossible", str(error))
@@ -107,5 +116,5 @@ class ImageSearchDialog(QDialog):
 def choose_commons_image(query, parent=None):
     dialog = ImageSearchDialog(query, parent)
     if dialog.exec() == QDialog.Accepted:
-        return dialog.selected_path
-    return ""
+        return dialog.selected_path, dialog.selected_credit
+    return "", ""
