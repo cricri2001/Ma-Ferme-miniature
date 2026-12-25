@@ -23,7 +23,8 @@ def initialize():
             scale TEXT DEFAULT '1/32',
             reference TEXT DEFAULT '',
             condition TEXT DEFAULT 'Bon état',
-            notes TEXT DEFAULT ''
+            notes TEXT DEFAULT '',
+            image_path TEXT DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS fields (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,3 +52,6 @@ def initialize():
             height REAL DEFAULT 50
         );
         """)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(equipment)")}
+        if "image_path" not in columns:
+            db.execute("ALTER TABLE equipment ADD COLUMN image_path TEXT DEFAULT ''")
