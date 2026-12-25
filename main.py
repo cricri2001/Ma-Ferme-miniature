@@ -1,7 +1,7 @@
 """MiniFarm Manager — gestion de ferme miniature à l'échelle 1/32."""
 import sys
 from pathlib import Path
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QStandardPaths, QTimer
 from PySide6.QtGui import QColor, QBrush, QPen, QIcon
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 from database import connect, initialize
 from update_manager import check_for_updates
 from image_search import choose_commons_image
+from schema import TABLES
+from web_server import WebServer
 
 
 STYLE = """
@@ -373,26 +375,10 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.pages = []
         dashboard = Dashboard()
-        equipment = TablePage("equipment", "Matériel",
-            [("name", "Modèle"), ("brand", "Marque"), ("category", "Catégorie"), ("reference", "Référence"), ("condition", "État")],
-            [("name", "Nom du modèle", "text", None), ("brand", "Marque", "text", None),
-             ("category", "Catégorie", "choice", ["Tracteur", "Moissonneuse", "Remorque", "Outil", "Autre"]),
-             ("scale", "Échelle", "choice", ["1/32", "1/16", "1/43", "Autre"]),
-             ("reference", "Référence", "text", None),
-             ("condition", "État", "choice", ["Neuf", "Très bon état", "Bon état", "À restaurer"]),
-             ("notes", "Notes", "notes", None),
-             ("image", "Photo", "image", None)])
-        fields = TablePage("fields", "Parcelles",
-            [("name", "Parcelle"), ("crop", "Culture"), ("area", "Surface (m²)"), ("status", "Statut")],
-            [("name", "Nom", "text", None), ("crop", "Culture", "text", None),
-             ("area", "Surface en m²", "number", None),
-             ("status", "Statut", "choice", ["À planifier", "Semée", "En croissance", "Récoltée"]),
-             ("notes", "Notes", "notes", None)])
-        buildings = TablePage("buildings", "Bâtiments",
-            [("name", "Bâtiment"), ("category", "Type"), ("width", "Largeur (cm)"), ("length", "Longueur (cm)")],
-            [("name", "Nom", "text", None), ("category", "Type", "choice", ["Hangar", "Étable", "Silo", "Atelier", "Autre"]),
-             ("width", "Largeur (cm)", "number", None), ("length", "Longueur (cm)", "number", None),
-             ("notes", "Notes", "notes", None)])
+        equipment, fields, buildings = (
+            TablePage(name, spec["title"], spec["columns"], spec["fields"])
+            for name, spec in TABLES.items()
+        )
         diorama = DioramaPage()
         self.pages = [dashboard, equipment, fields, buildings, diorama]
         for page in self.pages:
@@ -415,6 +401,12 @@ class MainWindow(QMainWindow):
         foot = QLabel("Version 0.1.0 • Échelle 1/32")
         foot.setStyleSheet("color:#c8d6ca; padding:10px;")
         sidebar.addWidget(foot)
+        self.phone = QLabel()
+        self.phone.setWordWrap(True)
+        self.phone.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.phone.setStyleSheet("color:white; padding:10px;")
+        sidebar.addWidget(self.phone)
+        self.start_web_server()
         side_widget = QWidget()
         side_widget.setLayout(sidebar)
         side_widget.setFixedWidth(225)
@@ -423,6 +415,27 @@ class MainWindow(QMainWindow):
         layout.addWidget(side_widget)
         layout.addWidget(self.stack, 1)
         self.nav_home.setChecked(True)
+
+    def start_web_server(self):
+        """Rend les données accessibles au téléphone sur le même réseau Wi-Fi."""
+        folder = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "equipment_images"
+        try:
+            self.web = WebServer(folder)
+        except OSError as error:
+            self.phone.setText("📱 Accès téléphone indisponible\n" + str(error))
+            return
+        self.web.start()
+        QApplication.instance().aboutToQuit.connect(self.web.stop)
+        self.phone.setText(f"📱 Sur le téléphone :\n{self.web.url}\nCode : {self.web.code}")
+        self.seen_revision = 0
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh_from_phone)
+        self.timer.start(2000)
+
+    def refresh_from_phone(self):
+        if self.web.revision != self.seen_revision:
+            self.seen_revision = self.web.revision
+            self.show_page(self.stack.currentIndex())
 
     def show_page(self, index):
         self.stack.setCurrentIndex(index)

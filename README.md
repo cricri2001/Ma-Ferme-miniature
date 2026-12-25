@@ -15,6 +15,17 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Depuis le téléphone
+
+Au lancement, la barre latérale affiche une adresse et un code. Sur un
+téléphone connecté au même réseau Wi-Fi, ouvre l'adresse dans le navigateur et
+saisis le code. Le logiciel doit rester ouvert. La connexion n'est pas
+chiffrée : à réserver au Wi-Fi de la maison.
+
+Si la page ne s'ouvre pas, autorise le port 8765 dans le pare-feu
+(Ubuntu avec ufw : `sudo ufw allow 8765/tcp` ; Windows : autoriser Python sur
+les réseaux privés).
+
 ## Mises à jour
 
 Dans la version installée depuis le dépôt avec `git clone`, clique sur

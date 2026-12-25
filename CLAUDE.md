@@ -36,6 +36,17 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Le fond de la barre latérale passe par `QWidget#sidebar` dans `STYLE` : un
   `setStyleSheet` sur le widget masquerait l'état coché.
 
+### Interface téléphone (`web_server.py`)
+- Démarre avec le logiciel, port 8765, même base et mêmes photos.
+- L'adresse IP et le code s'affichent en bas de la barre latérale, sous le
+  numéro de version.
+- Bibliothèque standard uniquement, sans import de PySide6 (testable seule).
+- Code à 6 chiffres obligatoire (`web_code.txt`, jamais versionné) ; toute
+  valeur affichée passe par `esc()`.
+- Les fiches sont définies une seule fois dans `schema.py`.
+- Diorama en consultation seule : le logiciel réécrit tout le plan à chaque
+  sauvegarde.
+
 ### Base de données (`database.py`)
 - Depuis les sources : `minifarm.db` à côté du code. Version compilée : dossier
   utilisateur `MiniFarmManager`, pour survivre à la recompilation.
@@ -50,3 +61,4 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 1. Ajouter puis modifier un équipement avec photo ; annuler une modification.
 2. Déplacer un élément du diorama, relancer, vérifier sa position.
 3. Mettre à jour et constater le redémarrage.
+4. Ouvrir l'adresse sur un téléphone et ajouter une photo.
