@@ -39,6 +39,7 @@ class RecordDialog(QDialog):
         self.inputs = {}
         self.image_path = ""
         self.image_credit = ""
+        self.original_image = ""
         for key, label, kind, options in fields:
             if kind == "image":
                 self.photo = QLabel("Aucune photo")
@@ -71,6 +72,31 @@ class RecordDialog(QDialog):
         buttons.addWidget(cancel)
         self.form.addRow(buttons)
 
+    def load(self, record):
+        """Remplit le formulaire avec une fiche existante."""
+        for key, widget in self.inputs.items():
+            value = record[key]
+            if isinstance(widget, QComboBox):
+                text = str(value or "")
+                if text and widget.findText(text) < 0:
+                    widget.addItem(text)
+                widget.setCurrentText(text)
+            elif isinstance(widget, QDoubleSpinBox):
+                widget.setValue(value or 0)
+            elif isinstance(widget, QTextEdit):
+                widget.setPlainText(value or "")
+            else:
+                widget.setText(str(value or ""))
+        if hasattr(self, "photo"):
+            self.image_path = self.original_image = record["image_path"] or ""
+            self.image_credit = record["image_credit"] or ""
+            self.show_photo()
+
+    def show_photo(self):
+        if self.image_path and Path(self.image_path).exists():
+            self.photo.setPixmap(QIcon(self.image_path).pixmap(160, 120))
+            self.photo.setToolTip(self.image_credit)
+
     def choose_image(self):
         query = " ".join(self.inputs[k].text().strip() for k in ("brand", "name")).strip()
         path, credit = choose_commons_image(query, self)
@@ -78,11 +104,11 @@ class RecordDialog(QDialog):
             return
         self.discard_image()
         self.image_path, self.image_credit = path, credit
-        self.photo.setPixmap(QIcon(path).pixmap(160, 120))
-        self.photo.setToolTip(credit)
+        self.show_photo()
 
     def discard_image(self):
-        if self.image_path:
+        # La photo déjà enregistrée n'est jamais supprimée avant validation.
+        if self.image_path and self.image_path != self.original_image:
             Path(self.image_path).unlink(missing_ok=True)
             self.image_path = self.image_credit = ""
 
@@ -128,9 +154,12 @@ class TablePage(QWidget):
         header.addStretch()
         add = QPushButton("＋ Ajouter")
         add.clicked.connect(self.add_record)
+        edit = QPushButton("Modifier")
+        edit.clicked.connect(self.edit_record)
         delete = QPushButton("Supprimer")
         delete.clicked.connect(self.delete_record)
         header.addWidget(add)
+        header.addWidget(edit)
         header.addWidget(delete)
         layout.addLayout(header)
         self.grid = QTableWidget(0, len(columns) + 1)
@@ -141,6 +170,7 @@ class TablePage(QWidget):
         self.grid.setEditTriggers(QTableWidget.NoEditTriggers)
         if table == "equipment":
             self.grid.setIconSize(QSize(96, 72))
+        self.grid.cellDoubleClicked.connect(lambda row, column: self.edit_record())
         layout.addWidget(self.grid)
         self.refresh()
 
@@ -174,6 +204,28 @@ class TablePage(QWidget):
                     [data[k] for k in keys]
                 )
             self.refresh()
+
+    def edit_record(self):
+        row = self.grid.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Sélection", "Sélectionne d'abord une ligne.")
+            return
+        record_id = int(self.grid.item(row, 0).text())
+        with connect() as db:
+            record = db.execute(f"SELECT * FROM {self.table_name} WHERE id = ?", (record_id,)).fetchone()
+        dialog = RecordDialog("Modifier — " + self.title, self.fields, self)
+        dialog.load(record)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        data = dialog.values()
+        with connect() as db:
+            db.execute(
+                f"UPDATE {self.table_name} SET {', '.join(k + ' = ?' for k in data)} WHERE id = ?",
+                [*data.values(), record_id]
+            )
+        if dialog.original_image and dialog.original_image != dialog.image_path:
+            Path(dialog.original_image).unlink(missing_ok=True)
+        self.refresh()
 
     def delete_record(self):
         row = self.grid.currentRow()
