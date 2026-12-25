@@ -32,6 +32,9 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   reste jamais sélectionnée.
 - Photo principale dans `image_path`, photos supplémentaires dans `photos`.
   Toute suppression passe par `records` pour effacer aussi les fichiers.
+- Rotation des photos : seul l'angle est enregistré (`photo_rotations`), le
+  fichier reste intact. Tout affichage passe par `ui_images.load_pixmap` (qui
+  applique aussi l'orientation de l'appareil photo) ou par la rotation CSS.
 - Souhaits (`wishlist`) : « Acheté » déplace la fiche et ses photos.
 
 ### Diorama (`ui_diorama.py`, `diorama_data.py`, `shapes.py`)

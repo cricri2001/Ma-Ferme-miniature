@@ -93,6 +93,7 @@ def initialize():
             path TEXT NOT NULL,
             credit TEXT DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS photo_rotations (path TEXT PRIMARY KEY, angle INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
         """)
         for table, column, definition in (

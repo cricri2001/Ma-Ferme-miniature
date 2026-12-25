@@ -25,6 +25,24 @@ def rows(table):
 def _unlink(path):
     if path:
         Path(path).unlink(missing_ok=True)
+        query("DELETE FROM photo_rotations WHERE path = ?", (path,))
+
+
+def rotation(path):
+    """Angle d'affichage enregistré (0, 90, 180 ou 270 degrés, sens horaire)."""
+    found = query("SELECT angle FROM photo_rotations WHERE path = ?", (str(path),))
+    return found[0]["angle"] if found else 0
+
+
+def set_rotation(path, angle):
+    if path:
+        query("INSERT OR REPLACE INTO photo_rotations (path, angle) VALUES (?, ?)", (str(path), angle % 360))
+
+
+def rotate_photo(table, record_id, photo_id, angle):
+    photo = next((p for p in all_photos(table, record_id) if p["id"] == photo_id), None)
+    if photo:
+        set_rotation(photo["path"], rotation(photo["path"]) + angle)
 
 
 def extra_photos(table, record_id):

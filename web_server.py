@@ -45,6 +45,8 @@ button,.button{display:block;box-sizing:border-box;width:100%;margin-top:16px;pa
 border:0;border-radius:6px;background:#356b45;color:white;font-size:16px;text-align:center;text-decoration:none}
 .danger{background:#9b3b32}.error{color:#9b3b32;font-weight:700}
 .photo,svg{width:100%;height:auto;border-radius:8px}
+.frame{display:block;aspect-ratio:1}.frame img{width:100%;height:100%;object-fit:contain}
+.turns{display:flex;gap:8px}.turns form{flex:1}
 svg{background:white}.filters button{margin-top:8px}
 """
 
@@ -256,7 +258,10 @@ class Handler(BaseHTTPRequestHandler):
         for row in records.rows(table):
             if not search.matches(row, spec, text, filters):
                 continue
-            picture = f"<img src='/photo/{table}/{row['id']}' alt=''>" if row.get("image_path") else ""
+            picture = ""
+            if row.get("image_path"):
+                picture = (f"<img src='/photo/{table}/{row['id']}' alt='' "
+                           f"style='transform:rotate({records.rotation(row['image_path'])}deg)'>")
             details = " · ".join(
                 f"{esc(label)} : {esc(format_value(key, row[key]))}"
                 for key, label in spec["columns"][1:] if format_value(key, row[key]))
@@ -272,7 +277,12 @@ class Handler(BaseHTTPRequestHandler):
         content = "<h2>Photos</h2>"
         for photo in records.all_photos(table, record_id):
             source = f"/extra/{photo['id']}" if photo["id"] else f"/photo/{table}/{record_id}"
-            content += f"<a href='{source}'><img class='photo' src='{source}' alt='Photo'></a>"
+            content += (f"<a class='frame' href='{source}'><img src='{source}' alt='Photo' "
+                        f"style='transform:rotate({records.rotation(photo['path'])}deg)'></a><div class='turns'>")
+            for action, text in (("gauche", "⟲ Pivoter"), ("droite", "Pivoter ⟳")):
+                content += (f"<form method='post' action='{base}/photos/{photo['id']}/{action}'>"
+                            f"<button>{text}</button></form>")
+            content += "</div>"
             if photo["id"]:
                 content += (f"<form method='post' action='{base}/photos/{photo['id']}/principale'>"
                             "<button>Choisir comme principale</button></form>")
@@ -421,6 +431,9 @@ class Handler(BaseHTTPRequestHandler):
                 records.add_photo(table, record_id, path, "Photo envoyée depuis le téléphone")
             return self.done(back)
         if table in IMAGE_TABLES and len(action) == 3 and action[0] == "photos" and action[1].isdecimal():
+            if action[2] in ("gauche", "droite"):
+                records.rotate_photo(table, record_id, int(action[1]), -90 if action[2] == "gauche" else 90)
+                return self.done(back)
             change = {"supprimer": records.remove_photo, "principale": records.set_main_photo}.get(action[2])
             if change:
                 change(table, record_id, int(action[1]))

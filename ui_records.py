@@ -13,6 +13,7 @@ import records
 import search
 from image_search import choose_commons_image
 from schema import IMAGE_TABLES, format_value
+from ui_images import load_pixmap
 
 
 class RecordDialog(QDialog):
@@ -25,6 +26,7 @@ class RecordDialog(QDialog):
         self.image_path = ""
         self.image_credit = ""
         self.original_image = ""
+        self.angle = 0
         for key, label, kind, options in fields:
             if kind == "image":
                 self.photo = QLabel("Aucune photo")
@@ -33,6 +35,13 @@ class RecordDialog(QDialog):
                 choose.clicked.connect(self.choose_image)
                 self.form.addRow(label, self.photo)
                 self.form.addRow("", choose)
+                turns = QHBoxLayout()
+                for text, angle in (("⟲ Pivoter à gauche", -90), ("⟳ Pivoter à droite", 90)):
+                    turn = QPushButton(text)
+                    turn.setAutoDefault(False)
+                    turn.clicked.connect(lambda checked=False, a=angle: self.rotate(a))
+                    turns.addWidget(turn)
+                self.form.addRow("", turns)
                 continue
             if kind == "choice":
                 widget = QComboBox()
@@ -75,11 +84,13 @@ class RecordDialog(QDialog):
         if hasattr(self, "photo"):
             self.image_path = self.original_image = record["image_path"] or ""
             self.image_credit = record["image_credit"] or ""
+            self.angle = records.rotation(self.image_path)
             self.show_photo()
 
     def show_photo(self):
         if self.image_path and Path(self.image_path).exists():
-            self.photo.setPixmap(QIcon(self.image_path).pixmap(160, 120))
+            pixmap = load_pixmap(self.image_path, self.angle)
+            self.photo.setPixmap(pixmap.scaled(160, 160, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             self.photo.setToolTip(self.image_credit)
 
     def choose_image(self):
@@ -89,7 +100,14 @@ class RecordDialog(QDialog):
             return
         self.discard_image()
         self.image_path, self.image_credit = path, credit
+        self.angle = 0
         self.show_photo()
+
+    def rotate(self, angle):
+        """La rotation n'est enregistrée qu'avec la fiche."""
+        if self.image_path:
+            self.angle = (self.angle + angle) % 360
+            self.show_photo()
 
     def discard_image(self):
         # La photo déjà enregistrée n'est jamais supprimée avant validation.
@@ -101,6 +119,8 @@ class RecordDialog(QDialog):
         if "name" in self.inputs and not self.inputs["name"].text().strip():
             QMessageBox.warning(self, "Champ obligatoire", "Merci de renseigner le nom.")
             return
+        if self.image_path:
+            records.set_rotation(self.image_path, self.angle)
         super().accept()
 
     def reject(self):
@@ -147,6 +167,10 @@ class DetailDialog(QDialog):
                            ("Supprimer la photo", self.remove_photo)):
             photo_bar.addWidget(self.button(text, slot))
         layout.addLayout(photo_bar)
+        turns = QHBoxLayout()
+        turns.addWidget(self.button("⟲ Pivoter à gauche", lambda: self.rotate(-90)))
+        turns.addWidget(self.button("⟳ Pivoter à droite", lambda: self.rotate(90)))
+        layout.addLayout(turns)
         self.details = QLabel()
         self.details.setTextFormat(Qt.PlainText)
         self.details.setWordWrap(True)
@@ -177,7 +201,7 @@ class DetailDialog(QDialog):
         self.details.setText("\n".join(lines))
         self.thumbs.clear()
         for photo in records.all_photos(self.page.table_name, self.record_id):
-            item = QListWidgetItem(QIcon(photo["path"]), "Principale" if photo["id"] == 0 else "")
+            item = QListWidgetItem(QIcon(load_pixmap(photo["path"])), "Principale" if photo["id"] == 0 else "")
             item.setData(Qt.UserRole, photo)
             self.thumbs.addItem(item)
         if self.thumbs.count():
@@ -190,7 +214,7 @@ class DetailDialog(QDialog):
 
     def show_large(self):
         photo = self.current_photo()
-        pixmap = QPixmap(photo["path"]) if photo else QPixmap()
+        pixmap = load_pixmap(photo["path"]) if photo else QPixmap()
         if pixmap.isNull():
             self.large.setText("Aucune photo")
             self.large.setToolTip("")
@@ -206,6 +230,15 @@ class DetailDialog(QDialog):
         if path:
             records.add_photo(self.page.table_name, self.record_id, path, credit)
             self.refresh()
+
+    def rotate(self, angle):
+        photo = self.current_photo()
+        if photo is None:
+            return
+        row = self.thumbs.currentRow()
+        records.rotate_photo(self.page.table_name, self.record_id, photo["id"], angle)
+        self.refresh()
+        self.thumbs.setCurrentRow(row)
 
     def set_main(self):
         photo = self.current_photo()
@@ -289,7 +322,7 @@ class TablePage(QWidget):
                 self.grid.setItem(r, c, QTableWidgetItem(format_value(key, row[key])))
             if row.get("image_path"):
                 item = self.grid.item(r, 1)
-                item.setIcon(QIcon(row["image_path"]))
+                item.setIcon(QIcon(load_pixmap(row["image_path"])))
                 item.setToolTip(row["image_credit"] or "")
                 self.grid.setRowHeight(r, 80)
             else:
