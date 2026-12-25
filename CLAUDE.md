@@ -1,0 +1,52 @@
+# MiniFarm Manager — notes pour éviter les régressions
+
+Application Python (PySide6 + SQLite) de gestion d'une ferme miniature, usage
+personnel, non destinée à la diffusion. Interface et commentaires en français.
+
+## Livraison
+- Envoyer chaque modification sur `main` sans redemander : le bouton
+  « Vérifier les mises à jour » ne voit que ce qui est sur GitHub.
+- Une erreur au démarrage rend ce bouton inaccessible : vérifier au minimum
+  `python3 -m py_compile *.py`, et lancer l'application si PySide6 est disponible.
+- Ne jamais versionner la base (`*.db`).
+
+## Comportements à conserver
+
+### Photos (`image_search.py`)
+- Aucune limitation : pas de filtre ni d'avertissement de licence, pas de
+  réduction ni de conversion des fichiers, `QImageReader.setAllocationLimit(0)`.
+- Sources : Wikimedia Commons (« Plus de résultats »), Google Images dans le
+  navigateur, fichier local, collage d'une image ou de son adresse.
+- `QStandardPaths` s'importe depuis `PySide6.QtCore`, pas `QtWidgets`.
+- `choose_commons_image()` renvoie `(chemin, crédit)`, `("", "")` si annulé.
+
+### Fiches (`main.py`)
+- Ajout, modification (bouton ou double-clic) et suppression.
+- Seul le nom est obligatoire ; la fiche reste ouverte s'il manque.
+- L'ancienne photo n'est supprimée qu'après « Enregistrer » ; annuler ne
+  supprime que la photo nouvellement choisie.
+- Supprimer un équipement supprime aussi sa photo.
+
+### Diorama
+- Plan sauvegardé dans `diorama_items` après ajout, déplacement ou effacement.
+- « Effacer le plan » demande confirmation. La zone de travail est fixe.
+
+### Menu
+- Boutons de navigation exclusifs (`QButtonGroup`), titres en français.
+- Le fond de la barre latérale passe par `QWidget#sidebar` dans `STYLE` : un
+  `setStyleSheet` sur le widget masquerait l'état coché.
+
+### Base de données (`database.py`)
+- Depuis les sources : `minifarm.db` à côté du code. Version compilée : dossier
+  utilisateur `MiniFarmManager`, pour survivre à la recompilation.
+- Toute nouvelle colonne doit être ajoutée par migration dans `initialize()`
+  afin de ne pas casser les bases existantes.
+
+### Mise à jour (`update_manager.py`)
+- `git pull --ff-only`, refusé s'il y a des modifications ou commits locaux.
+- Redémarrage automatique, sauf si `requirements.txt` a changé.
+
+## À vérifier à la main (jamais testé à l'écran par Claude à ce jour)
+1. Ajouter puis modifier un équipement avec photo ; annuler une modification.
+2. Déplacer un élément du diorama, relancer, vérifier sa position.
+3. Mettre à jour et constater le redémarrage.
