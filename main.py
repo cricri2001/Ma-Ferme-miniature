@@ -43,7 +43,7 @@ class RecordDialog(QDialog):
         for key, label, kind, options in fields:
             if kind == "image":
                 self.photo = QLabel("Aucune photo")
-                choose = QPushButton("Rechercher une photo…")
+                choose = QPushButton("Choisir une photo…")
                 choose.setAutoDefault(False)
                 choose.clicked.connect(self.choose_image)
                 self.form.addRow(label, self.photo)
