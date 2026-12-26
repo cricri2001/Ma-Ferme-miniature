@@ -102,6 +102,15 @@ def _service(name, since, today):
         return fetch_json(base)  # service sans filtre de dates : on filtre ensuite
 
 
+def diagnose(received):
+    """Décrit une réponse dont aucun cours n'a pu être tiré."""
+    if not isinstance(received, list):
+        return f"réponse inattendue : {str(received)[:300]}"
+    if not received:
+        return "le service n'a renvoyé aucun relevé"
+    return f"{len(received)} relevés illisibles, exemple : {json.dumps(received[0], ensure_ascii=False)[:400]}"
+
+
 def update():
     """Télécharge les cours et les garde sur le disque. Lève une erreur si rien n'arrive."""
     today = datetime.date.today()
@@ -109,7 +118,11 @@ def update():
     rows, errors = [], []
     for name in SERVICES:
         try:
-            rows += summarize(_service(name, since, today), since)
+            received = _service(name, since, today)
+            found = summarize(received, since) if isinstance(received, list) else []
+            if not found:
+                errors.append(f"{name} : {diagnose(received)}")
+            rows += found
         except (OSError, ValueError, AttributeError, TypeError) as error:
             errors.append(f"{name} : {error}")
     if not rows:

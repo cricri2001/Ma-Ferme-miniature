@@ -1,7 +1,7 @@
 """Page des cours des cultures."""
 import threading
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QBrush, QDesktopServices
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView
@@ -28,6 +28,8 @@ class CotationsPage(QWidget):
         layout.addLayout(header)
         self.status = QLabel()
         self.status.setWordWrap(True)
+        self.status.setTextFormat(Qt.PlainText)
+        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)  # message copiable
         layout.addWidget(self.status)
         columns = ["Culture", "Marché", "Stade", "Prix", "Variation", "Semaine du"]
         self.grid = QTableWidget(0, len(columns))
