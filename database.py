@@ -5,6 +5,9 @@ import shutil
 import sqlite3
 import sys
 
+from schema import CROPS
+from search import normalize
+
 
 def _database_path():
     """À côté des sources ; dans le dossier utilisateur pour la version compilée."""
@@ -112,3 +115,9 @@ def initialize():
             db.execute("UPDATE diorama_items SET x = (x - 20) / 5.0, y = (y - 20) / 5.0, "
                        "width = width / 5.0, height = height / 5.0")
             db.execute("INSERT INTO settings (key, value) VALUES ('diorama_unit', 'cm')")
+        # Cultures saisies à la main (« blé », « MAIS ») → orthographe de la liste.
+        known = {normalize(crop): crop for crop in CROPS}
+        for row in db.execute("SELECT id, crop FROM fields").fetchall():
+            crop = known.get(normalize(row["crop"]).strip())
+            if crop and crop != row["crop"]:
+                db.execute("UPDATE fields SET crop = ? WHERE id = ?", (crop, row["id"]))

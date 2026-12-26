@@ -35,6 +35,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Rotation des photos : seul l'angle est enregistré (`photo_rotations`), le
   fichier reste intact. Tout affichage passe par `ui_images.load_pixmap` (qui
   applique aussi l'orientation de l'appareil photo) ou par la rotation CSS.
+- La culture d'une parcelle se choisit dans la liste `CROPS` (`schema.py`) ;
+  une ancienne valeur hors liste est conservée.
 - Souhaits (`wishlist`) : « Acheté » déplace la fiche et ses photos.
 
 ### Diorama (`ui_diorama.py`, `diorama_data.py`, `shapes.py`)

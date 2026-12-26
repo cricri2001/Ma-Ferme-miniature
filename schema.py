@@ -1,6 +1,9 @@
 """Définition des fiches, partagée entre le logiciel et l'interface téléphone."""
 
 # Chaque champ : (colonne, libellé, type, choix)
+CROPS = ["Aucune", "Blé", "Blé dur", "Orge", "Avoine", "Seigle", "Triticale", "Céréales", "Maïs",
+         "Colza", "Tournesol", "Prairie", "Luzerne", "Pomme de terre", "Betterave", "Vigne", "Autre"]
+
 TABLES = {
     "equipment": {
         "title": "Matériel",
@@ -40,7 +43,7 @@ TABLES = {
         "columns": [("name", "Parcelle"), ("crop", "Culture"), ("area", "Surface (m²)"), ("status", "Statut")],
         "fields": [
             ("name", "Nom", "text", None),
-            ("crop", "Culture (blé, maïs, orge, colza, prairie…)", "text", None),
+            ("crop", "Culture", "choice", CROPS),
             ("area", "Surface en m²", "number", None),
             ("status", "Statut", "choice", ["À planifier", "Semée", "En croissance", "Récoltée"]),
             ("notes", "Notes", "notes", None),
