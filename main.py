@@ -12,6 +12,7 @@ import records
 from database import initialize
 from schema import TABLES, money
 from shortcut import create_shortcut
+from ui_cotations import CotationsPage
 from ui_diorama import DioramaPage
 from ui_records import TablePage
 from update_manager import check_for_updates
@@ -81,11 +82,11 @@ class MainWindow(QMainWindow):
         dashboard = Dashboard()
         tables = [TablePage(name, spec) for name, spec in TABLES.items()]
         diorama = DioramaPage()
-        self.pages = [dashboard, *tables, diorama]
+        self.pages = [dashboard, *tables, diorama, CotationsPage()]
         for page in self.pages:
             self.stack.addWidget(page)
         self.nav_group = QButtonGroup(self)
-        for index, label in enumerate(["🏡  Tableau de bord", "🚜  Matériel", "⭐  Souhaits", "🌱  Parcelles", "🏠  Bâtiments", "🗺️  Diorama 2D"]):
+        for index, label in enumerate(["🏡  Tableau de bord", "🚜  Matériel", "⭐  Souhaits", "🌱  Parcelles", "🏠  Bâtiments", "🗺️  Diorama 2D", "📈  Cotations"]):
             button = QPushButton(label)
             button.setObjectName("nav")
             button.setCheckable(True)

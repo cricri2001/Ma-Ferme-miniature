@@ -19,6 +19,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import cotations
 import database
 import diorama_data
 import pwa
@@ -149,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def page(self, content, status=200, menu=True):
-        links = [("/", "Accueil")] + [("/" + k, v["title"]) for k, v in TABLES.items()] + [("/diorama", "Diorama")]
+        links = [("/", "Accueil")] + [("/" + k, v["title"]) for k, v in TABLES.items()] + [("/diorama", "Diorama"), ("/cotations", "Cours")]
         nav = "<nav>" + "".join(f'<a href="{u}">{t}</a>' for u, t in links) + "</nav>" if menu else ""
         self.reply(("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"
                     "<meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -218,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.home()
         if parts == ["diorama"]:
             return self.diorama()
+        if parts == ["cotations"]:
+            return self.quotes()
         if len(parts) == 3 and parts[0] == "photo" and parts[1] in IMAGE_TABLES:
             record = self.record(parts[1], parts[2])
             return self.send_image(record["image_path"] if record else None)
@@ -330,6 +333,19 @@ class Handler(BaseHTTPRequestHandler):
                   f"<form method='post' action='{target}' enctype='multipart/form-data'>"
                   + "".join(rows) + "<button>Enregistrer</button></form>" + extra, status=status)
 
+    def quotes(self, error=""):
+        data = cotations.cached()
+        cards = "".join(
+            f"<div class='card'><div><b>{esc(r['culture'])}</b> : {cotations.price_text(r['price'])} "
+            f"{esc(r['unit'])} ({cotations.change_text(r['change'])})<br><small>"
+            f"{esc(' · '.join(p for p in (r['market'], r['stage'], r['date']) if p))}</small></div></div>"
+            for r in data["rows"])
+        self.page(f"<h1>Cotations des cultures</h1><p class='error'>{esc(error)}</p>"
+                  f"<p>{esc(cotations.describe(data))}</p>"
+                  "<form method='post' action='/cotations'><button>Actualiser</button></form>"
+                  f"{cards}<p><small>Prix de gros hebdomadaires en France, hors TVA.<br>"
+                  f"{esc(cotations.SOURCE)}</small></p>")
+
     def send_image(self, stored):
         path = Path(stored) if stored else None
         if path is None or not path.is_file():
@@ -403,6 +419,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.login(self.read_form(limit=1000)[0])
             if not self.logged_in():
                 return self.login_page("Saisis d'abord le code.", 403)
+            if parts == ["cotations"]:
+                self.read_form(limit=1000)
+                try:
+                    cotations.update()
+                except OSError as error:
+                    return self.quotes(f"Téléchargement impossible : {error}")
+                return self.done("/cotations")
             if len(parts) < 2 or parts[0] not in TABLES:
                 return self.not_found()
             table = parts[0]

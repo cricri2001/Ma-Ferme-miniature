@@ -46,6 +46,13 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - `shapes.py` sert au logiciel et au téléphone : un seul endroit pour les dessins.
 - « Effacer le plan » demande confirmation.
 
+### Cotations (`cotations.py`, `ui_cotations.py`)
+- API publique sans clé de la Commission européenne (`cereal/prices`,
+  `oilseeds/prices`, FR). Jamais appelée en vrai par Claude : la lecture des
+  champs est tolérante, à confirmer à l'usage.
+- Derniers cours dans `cotations.json` (non versionné) ; téléchargement hors du
+  fil de l'interface.
+
 ### Menu
 - Boutons de navigation exclusifs (`QButtonGroup`), titres en français.
 - Le fond de la barre latérale passe par `QWidget#sidebar` dans `STYLE` : un

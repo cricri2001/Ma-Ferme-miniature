@@ -1,0 +1,99 @@
+"""Page des cours des cultures."""
+import threading
+
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QColor, QBrush, QDesktopServices
+from PySide6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView
+)
+
+import cotations
+
+
+class CotationsPage(QWidget):
+    def __init__(self):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        header = QHBoxLayout()
+        title = QLabel("Cotations des cultures")
+        title.setObjectName("title")
+        header.addWidget(title)
+        header.addStretch()
+        self.update_button = QPushButton("↻  Actualiser")
+        self.update_button.clicked.connect(lambda checked=False: self.download())
+        header.addWidget(self.update_button)
+        live = QPushButton("Cours Euronext (Terre-net)")
+        live.clicked.connect(lambda checked=False: QDesktopServices.openUrl(QUrl(cotations.LIVE_URL)))
+        header.addWidget(live)
+        layout.addLayout(header)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        columns = ["Culture", "Marché", "Stade", "Prix", "Variation", "Semaine du"]
+        self.grid = QTableWidget(0, len(columns))
+        self.grid.setHorizontalHeaderLabels(columns)
+        self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.grid.setEditTriggers(QTableWidget.NoEditTriggers)
+        layout.addWidget(self.grid)
+        note = QLabel("Prix de gros hebdomadaires en France, hors TVA. Ce ne sont pas des cours en direct.\n"
+                      + cotations.SOURCE)
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        # Le téléchargement se fait à part pour ne pas figer la fenêtre.
+        self.worker = None
+        self.error = ""
+        self.tried = False
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.check_download)
+        self.show_data()
+
+    def refresh(self):
+        """Appelé à l'ouverture de la page."""
+        self.show_data()
+        if not self.tried and cotations.is_stale(cotations.cached()):
+            self.download()
+
+    def download(self):
+        if self.worker is not None:
+            return
+        self.tried = True
+        self.error = ""
+        self.update_button.setEnabled(False)
+        self.status.setText("Téléchargement des cours…")
+        self.worker = threading.Thread(target=self._download, daemon=True)
+        self.worker.start()
+        self.timer.start(300)
+
+    def _download(self):
+        try:
+            cotations.update()
+        except Exception as error:  # affiché par la fenêtre principale
+            self.error = str(error)
+
+    def check_download(self):
+        if self.worker is None or self.worker.is_alive():
+            return
+        self.timer.stop()
+        self.worker = None
+        self.update_button.setEnabled(True)
+        self.show_data()
+
+    def show_data(self):
+        if self.worker is not None:
+            return
+        data = cotations.cached()
+        message = cotations.describe(data)
+        if self.error:
+            message = f"Téléchargement impossible : {self.error}\n{message}"
+        self.status.setText(message)
+        self.grid.setRowCount(len(data["rows"]))
+        for r, row in enumerate(data["rows"]):
+            values = [row["culture"], row["market"], row["stage"],
+                      f"{cotations.price_text(row['price'])} {row['unit']}",
+                      cotations.change_text(row["change"]), row["date"]]
+            for c, value in enumerate(values):
+                self.grid.setItem(r, c, QTableWidgetItem(value))
+            if row["change"]:
+                color = "#2f7d32" if row["change"] > 0 else "#b3352b"
+                self.grid.item(r, 4).setForeground(QBrush(QColor(color)))

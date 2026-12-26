@@ -23,6 +23,9 @@ python main.py
 - Diorama à l'échelle (en cm) : ajout des bâtiments, parcelles et matériels
   enregistrés, dessin selon le type ou la culture, rotation, dimensions,
   suppression d'un élément, taille de la table.
+- Cotations des cultures en France (prix de gros hebdomadaires de la
+  Commission européenne), consultables aussi sans Internet après un premier
+  téléchargement.
 - Bouton « Icône sur le bureau » pour lancer le logiciel sans terminal.
 
 ## Depuis le téléphone
