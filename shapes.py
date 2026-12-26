@@ -18,9 +18,20 @@ KEYWORDS = {
                  ("pomme de terre", "tubercule"), ("betterave", "tubercule"), ("vigne", "vigne")),
     "Bâtiment": (("stabulation", "stabulation"), ("etable", "etable"), ("hangar", "hangar"),
                  ("silo", "silo"), ("atelier", "atelier"), ("maison", "maison")),
-    "Matériel": (("tracteur", "tracteur"), ("moissonneuse", "moissonneuse"),
-                 ("remorque", "remorque"), ("outil", "outil")),
+    # Les noms précis passent avant la catégorie générale.
+    "Matériel": (("moissonneuse", "moissonneuse"), ("charrue", "charrue"), ("semoir", "semoir"),
+                 ("pulverisateur", "pulverisateur"), ("faucheuse", "faucheuse"), ("presse", "presse"),
+                 ("epandeur", "epandeur"), ("lisier", "citerne"), ("citerne", "citerne"),
+                 ("dechaumeur", "dechaumeur"), ("cultivateur", "dechaumeur"), ("herse", "dechaumeur"),
+                 ("benne", "remorque"), ("remorque", "remorque"), ("outil", "outil"),
+                 ("tracteur", "tracteur")),
 }
+BRAND_COLORS = (("john deere", "#367c2b"), ("fendt", "#4a7a2c"), ("claas", "#9bbf1e"),
+                ("new holland", "#1f5fa8"), ("massey", "#b3262a"), ("case ih", "#a51e22"),
+                ("deutz", "#66a83c"), ("kubota", "#e8651a"), ("valtra", "#c0392b"),
+                ("renault", "#e8901a"), ("kuhn", "#c8102e"), ("krone", "#1b6b35"),
+                ("amazone", "#1f7a3d"), ("lemken", "#1e5aa8"), ("pottinger", "#2f7d32"),
+                ("joskin", "#2f8f4e"))
 FALLBACK = {"Parcelle": "labour", "Bâtiment": "batiment", "Matériel": "materiel"}
 
 
@@ -30,8 +41,15 @@ def style_of(kind, detail):
         keyword = normalize(keyword)
         # Mot entier (avec pluriel) : « ble » ne doit pas être trouvé dans « table ».
         if f" {keyword} " in words or f" {keyword}s " in words:
-            return "mais" if style == "maïs" else style
-    return FALLBACK.get(kind, "batiment")
+            style = "mais" if style == "maïs" else style
+            break
+    else:
+        style = FALLBACK.get(kind, "batiment")
+    if kind == "Matériel":
+        color = next((c for brand, c in BRAND_COLORS if f" {brand} " in words), None)
+        if color:
+            return f"{style}:{color}"
+    return style
 
 
 def _rows(width, height, color, spacing, thickness):
@@ -62,6 +80,8 @@ def _roof(width, height, light, dark):
 
 
 def drawing(style, w, h):
+    style, _, brand = style.partition(":")
+
     def rect(x, y, width, height, color):
         return ("rect", x * w, y * h, width * w, height * h, color)
 
@@ -112,17 +132,54 @@ def drawing(style, w, h):
     if style == "tracteur":
         return [rect(0, 0.56, 0.24, 0.42, tyre), rect(0.76, 0.56, 0.24, 0.42, tyre),
                 rect(0.08, 0.08, 0.18, 0.22, tyre), rect(0.74, 0.08, 0.18, 0.22, tyre),
-                rect(0.3, 0.02, 0.4, 0.55, "#3d8b3d"), rect(0.22, 0.5, 0.56, 0.38, "#e8c84a"),
+                rect(0.3, 0.02, 0.4, 0.55, brand or "#3d8b3d"), rect(0.22, 0.5, 0.56, 0.38, brand or "#e8c84a"),
                 rect(0.3, 0.56, 0.4, 0.24, "#cfe6f0")]
     if style == "moissonneuse":
         return [rect(0, 0, 1, 0.16, "#8a2f25"), rect(0.04, 0.2, 0.18, 0.24, tyre),
-                rect(0.78, 0.2, 0.18, 0.24, tyre), rect(0.2, 0.16, 0.6, 0.76, "#d8a91f"),
-                rect(0.32, 0.2, 0.36, 0.2, "#cfe6f0"), rect(0.3, 0.5, 0.4, 0.34, "#a87f12"),
+                rect(0.78, 0.2, 0.18, 0.24, tyre), rect(0.2, 0.16, 0.6, 0.76, brand or "#d8a91f"),
+                rect(0.32, 0.2, 0.36, 0.2, "#cfe6f0"), rect(0.3, 0.5, 0.4, 0.34, "#6b6b5a"),
                 rect(0.12, 0.72, 0.1, 0.18, tyre), rect(0.78, 0.72, 0.1, 0.18, tyre)]
     if style == "remorque":
         return [("line", w / 2, 0, w / 2, h * 0.22, tyre, 0.8), rect(0, 0.55, 0.14, 0.32, tyre),
-                rect(0.86, 0.55, 0.14, 0.32, tyre), rect(0.1, 0.2, 0.8, 0.8, "#a8352b"),
+                rect(0.86, 0.55, 0.14, 0.32, tyre), rect(0.1, 0.2, 0.8, 0.8, brand or "#a8352b"),
                 rect(0.2, 0.26, 0.6, 0.68, "#c9a55a")]
+    # Outils : attelage vers le haut.
+    frame = brand or "#b5462f"
+    steel = "#55595c"
+
+    def bar(x1, y1, x2, y2, color, thickness=0.6):
+        return ("line", x1 * w, y1 * h, x2 * w, y2 * h, color, thickness)
+
+    hitch = bar(0.5, 0, 0.5, 0.3, frame, 0.8)
+    if style == "charrue":
+        blades = [("polygon", [(x * w, y * h), ((x + 0.28) * w, (y + 0.1) * h), ((x + 0.06) * w, (y + 0.24) * h)], steel)
+                  for x, y in ((0.02, 0.2), (0.22, 0.38), (0.42, 0.56), (0.62, 0.74))]
+        return [bar(0.5, 0, 0.1, 0.25, frame, 0.8), bar(0.1, 0.22, 0.85, 0.9, frame, 0.9)] + blades
+    if style == "semoir":
+        return [hitch, rect(0, 0.28, 1, 0.36, frame), rect(0.06, 0.34, 0.88, 0.18, "#d9d4c4")] + [
+            bar((i + 0.5) / 9, 0.64, (i + 0.5) / 9, 0.98, steel, 0.4) for i in range(9)]
+    if style == "pulverisateur":
+        return [hitch, bar(0, 0.72, 1, 0.72, steel, 0.6), disc(0.3, 0.2, 0.4, 0.6, "#e9e9e4"),
+                disc(0.43, 0.38, 0.14, 0.18, frame)] + [
+            disc(i / 8, 0.76, 0.03, 0.08, "#3a7bd5") for i in range(9)]
+    if style == "faucheuse":
+        return [hitch, bar(0.5, 0.25, 0.15, 0.6, frame, 0.9), rect(0, 0.55, 1, 0.2, frame)] + [
+            disc(0.02 + i * 0.2, 0.68, 0.18, 0.3, steel) for i in range(5)]
+    if style == "presse":
+        return [hitch, rect(0, 0.45, 0.16, 0.3, "#222622"), rect(0.84, 0.45, 0.16, 0.3, "#222622"),
+                rect(0.16, 0.25, 0.68, 0.65, frame), rect(0.24, 0.36, 0.52, 0.36, "#d9b35f"),
+                rect(0.2, 0.9, 0.6, 0.1, steel)]
+    if style == "epandeur":
+        return [hitch, rect(0, 0.45, 0.14, 0.34, "#222622"), rect(0.86, 0.45, 0.14, 0.34, "#222622"),
+                rect(0.14, 0.2, 0.72, 0.68, frame), rect(0.22, 0.26, 0.56, 0.56, "#6f4e31"),
+                disc(0.16, 0.86, 0.32, 0.14, steel), disc(0.52, 0.86, 0.32, 0.14, steel)]
+    if style == "citerne":
+        return [hitch, rect(0, 0.55, 0.16, 0.3, "#222622"), rect(0.84, 0.55, 0.16, 0.3, "#222622"),
+                disc(0.14, 0.18, 0.72, 0.82, brand or "#8f9aa0"), disc(0.38, 0.45, 0.24, 0.14, steel)]
+    if style == "dechaumeur":
+        return [hitch, rect(0, 0.3, 1, 0.14, frame), rect(0, 0.66, 1, 0.1, frame),
+                bar(0.3, 0.3, 0.3, 0.76, frame), bar(0.7, 0.3, 0.7, 0.76, frame)] + [
+            disc(i / 8 + 0.01, y, 0.1, 0.2, steel) for i in range(8) for y in (0.42, 0.76)]
     if style == "outil":
         tines = [("line", (i + 0.5) * w / 7, h * 0.45, (i + 0.5) * w / 7, h, "#55595c", 0.6) for i in range(7)]
         return [("line", w / 2, 0, w / 2, h * 0.45, "#b5462f", 0.8), rect(0, 0.35, 1, 0.3, "#b5462f")] + tines

@@ -45,6 +45,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Ajout des bâtiments, parcelles et matériels enregistrés ; le dessin dépend du
   type de bâtiment, de la culture ou de la catégorie. Les fiches liées gardent
   leur nom et leur type à jour.
+- Matériel : le dessin suit le nom (charrue, semoir…) puis la catégorie, et la
+  couleur suit la marque.
 - `shapes.py` sert au logiciel et au téléphone : un seul endroit pour les dessins.
 - « Effacer le plan » demande confirmation.
 
