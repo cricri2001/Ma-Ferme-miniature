@@ -86,7 +86,7 @@ def summarize(rows, since=None):
 
 def fetch_json(url):
     request = urllib.request.Request(url, headers={"User-Agent": "MiniFarmManager/0.1", "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=120) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -114,7 +114,7 @@ def diagnose(received):
 def update():
     """Télécharge les cours et les garde sur le disque. Lève une erreur si rien n'arrive."""
     today = datetime.date.today()
-    since = today - datetime.timedelta(days=120)
+    since = today - datetime.timedelta(days=60)
     rows, errors = [], []
     for name in SERVICES:
         try:

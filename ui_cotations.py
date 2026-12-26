@@ -62,7 +62,7 @@ class CotationsPage(QWidget):
         self.tried = True
         self.error = ""
         self.update_button.setEnabled(False)
-        self.status.setText("Téléchargement des cours…")
+        self.status.setText("Téléchargement des cours… Le service est lent : cela peut prendre quelques minutes.")
         self.worker = threading.Thread(target=self._download, daemon=True)
         self.worker.start()
         self.timer.start(300)

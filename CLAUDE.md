@@ -52,6 +52,7 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - API publique sans clé de la Commission européenne (`cereal/prices`,
   `oilseeds/prices`, FR). Jamais appelée en vrai par Claude : la lecture des
   champs est tolérante, à confirmer à l'usage.
+- Le service peut être très lent : délai de 120 s, 60 jours demandés.
 - Derniers cours dans `cotations.json` (non versionné) ; téléchargement hors du
   fil de l'interface.
 
