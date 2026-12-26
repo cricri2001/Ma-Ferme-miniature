@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import cotations
+import view3d
 import database
 import diorama_data
 import pwa
@@ -225,6 +226,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.home()
         if parts == ["diorama"]:
             return self.diorama()
+        if parts == ["diorama3d"]:
+            return self.diorama_3d()
         if parts == ["cotations"]:
             return self.quotes()
         if len(parts) == 3 and parts[0] == "photo" and parts[1] in IMAGE_TABLES:
@@ -383,8 +386,27 @@ class Handler(BaseHTTPRequestHandler):
             content += (f"<g transform='translate({x:g} {y:g}) rotate({item['rotation'] or 0:g} {w / 2:g} {h / 2:g})'"
                         f"{extra}>{drawn}</g>")
         self.page(f"<h1>Diorama</h1><p>Table de {width:g} × {depth:g} cm. Consultation seule.</p>"
+                  "<a class='button' href='/diorama3d'>Vue 3D</a>"
                   f"<svg viewBox='-2 -2 {width + 4:g} {depth + 4:g}'><rect width='{width:g}' height='{depth:g}' "
                   f"fill='#dcebd3' stroke='#55715a' stroke-width='0.6'/>{content}</svg><p id='nom'></p>")
+
+    def diorama_3d(self):
+        asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
+        try:
+            azimuth, elevation = int(asked.get("a", 30)) % 360, min(max(int(asked.get("e", 40)), 20), 90)
+        except ValueError:
+            azimuth, elevation = 30, 40
+        table = diorama_data.table_size()
+        faces = view3d.scene(diorama_data.load_items(), table, azimuth, elevation)
+        x1, y1, x2, y2 = view3d.bounds(faces)
+        drawn = "".join(f"<polygon points='{' '.join(f'{x:.1f},{y:.1f}' for x, y in points)}' "
+                        f"fill='{color}' stroke='{color}' stroke-width='0.15'/>" for points, color in faces)
+        turns = "".join(f"<a class='button' href='/diorama3d?a={a % 360}&amp;e={e}'>{text}</a> " for text, a, e in (
+            ("⟲ Tourner", azimuth + 30, elevation), ("Tourner ⟳", azimuth - 30, elevation),
+            ("▲ Dessus", azimuth, min(elevation + 15, 90)), ("▼ Côté", azimuth, max(elevation - 15, 20))))
+        self.page(f"<h1>Diorama 3D</h1><p>{turns}</p>"
+                  f"<svg viewBox='{x1 - 2:.1f} {y1 - 2:.1f} {x2 - x1 + 4:.1f} {y2 - y1 + 4:.1f}'>{drawn}</svg>"
+                  "<p>Pince l'écran pour zoomer.</p><a href='/diorama'>Retour au plan</a>")
 
     # ----- écriture -----
     def read_form(self, limit=None):

@@ -67,7 +67,9 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Tout est à la même échelle (cm) : parcelles et bâtiments d'après leur fiche
   (une taille modifiée sur le plan y est reportée).
 - Parcelles : largeur et longueur obligatoires, ou surface (réglage ⚙).
-- Étape suivante demandée : la 3D.
+- 3D (`view3d.py`, sans bibliothèque) : volumes déduits des vues de dessus,
+  partagés entre la fenêtre (`ui_view3d.py`) et le téléphone (`/diorama3d`).
+  Un nouveau dessin dans `shapes.py`/`models.py` apparaît donc aussi en 3D.
 
 ### Cotations (`cotations.py`, `ui_cotations.py`)
 - API publique sans clé de la Commission européenne (`cereal/prices`,

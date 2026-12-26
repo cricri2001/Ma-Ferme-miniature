@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 import diorama_data
 import hitch
 import shapes
+from ui_view3d import View3DDialog
 
 
 def _pen():
@@ -167,7 +168,8 @@ class DioramaPage(QWidget):
                            ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer l'élément", self.delete_items),
                            ("Atteler / Dételer", self.toggle_hitch),
                            ("Table…", self.edit_table), ("Effacer le plan", self.clear_plan),
-                           ("Vue entière", lambda: self.view.show_all())):
+                           ("Vue entière", lambda: self.view.show_all()),
+                           ("Vue 3D…", self.show_3d)):
             bar.addWidget(self.button(text, slot))
         layout.addLayout(bar)
 
@@ -212,6 +214,10 @@ class DioramaPage(QWidget):
         self.scene.addItem(item)
         self.items.append(item)
         return item
+
+    def show_3d(self):
+        self.save()
+        View3DDialog(self).exec()
 
     def follow(self):
         """Replace chaque remorque attelée derrière son véhicule."""

@@ -73,3 +73,4 @@ lorsque le projet publiera des versions dans GitHub Releases.
 - Deux doigts sur le pavé tactile (ou la molette) pour zoomer ; tirer le fond pour se déplacer ; « Vue entière » pour revenir.
 - « Atteler / Dételer » place une remorque derrière un tracteur ou un chariot télescopique.
 - Le nom d'une machine apparaît au survol.
+- « Vue 3D… » montre la table en volumes (aussi sur le téléphone).
