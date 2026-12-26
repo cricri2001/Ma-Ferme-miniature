@@ -5,6 +5,7 @@ Formes renvoyées :
   ("polygon", [(x, y), ...], couleur)
   ("line", x1, y1, x2, y2, couleur, épaisseur)
 """
+import models
 from search import normalize
 
 # Mots reconnus dans la culture, le type de bâtiment ou la catégorie de matériel.
@@ -45,6 +46,14 @@ FALLBACK = {"Parcelle": "labour", "Bâtiment": "batiment", "Matériel": "materie
 
 
 def style_of(kind, detail):
+    # Matériel : « catégorie marque | nom » ; un modèle connu a son propre dessin.
+    detail, _, name = (detail or "").partition("|")
+    if kind == "Matériel":
+        model = models.find(name)
+        if model:
+            return model
+        if detail.split(" ")[0] in ("Tracteur", "Moissonneuse", "Remorque", "Outil", "Autre"):
+            detail = f"{detail} {name}"  # sans gamme d'outil, le nom compte aussi
     words = " " + " ".join(normalize(detail).replace("-", " ").split()) + " "
     for keyword, style in KEYWORDS.get(kind, ()):
         keyword = normalize(keyword)
@@ -90,6 +99,8 @@ def _roof(width, height, light, dark):
 
 def drawing(style, w, h):
     style, _, brand = style.partition(":")
+    if style in models.SIZES:
+        return models.drawing(style, w, h)
 
     def rect(x, y, width, height, color):
         return ("rect", x * w, y * h, width * w, height * h, color)

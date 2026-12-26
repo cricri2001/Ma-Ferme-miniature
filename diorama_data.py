@@ -2,6 +2,7 @@
 from contextlib import closing
 
 import database
+import models
 import shapes
 from records import query
 from schema import TOOL_RANGES
@@ -29,7 +30,7 @@ FREE = (
 # Dessin d'un matériel : la gamme d'outil l'emporte sur la catégorie et le nom.
 EQUIPMENT_DETAIL = ("CASE WHEN COALESCE(tool_type, '') NOT IN ('', 'Aucun') "
                     "THEN substr(tool_type, instr(tool_type, ' : ') + 3) || ' ' || COALESCE(brand, '') "
-                    "ELSE category || ' ' || COALESCE(brand, '') || ' ' || name END")
+                    "ELSE category || ' ' || COALESCE(brand, '') END || '|' || name")
 # Fiches enregistrées : origine -> (table, colonne qui détermine le dessin)
 SOURCES = {"Bâtiment": ("buildings", "category"), "Parcelle": ("fields", "crop"),
            "Matériel": ("equipment", EQUIPMENT_DETAIL)}
@@ -65,7 +66,7 @@ def catalog():
         detail = r["detail"]
         style = shapes.style_of("Matériel", detail).partition(":")[0]
         tool = (r["tool_type"] or "").partition(" : ")[2]
-        width, height = (TOOL_SIZES.get(tool) or STYLE_SIZES.get(style)
+        width, height = (models.SIZES.get(style) or TOOL_SIZES.get(tool) or STYLE_SIZES.get(style)
                          or MACHINE_SIZES.get(r["category"], (8, 8)))
         entries.append(_entry(f"Matériel : {r['name']} ({r['category']})",
                               "Matériel", r["name"],

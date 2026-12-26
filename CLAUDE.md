@@ -54,6 +54,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   leur nom et leur type à jour.
 - Matériel : le dessin suit le nom (charrue, semoir…) puis la catégorie, et la
   couleur suit la marque.
+- `models.py` : dessin propre à chaque modèle de la collection, d'après ses
+  photos, reconnu au nom exact de la fiche. Il passe avant la gamme d'outil.
 - `shapes.py` sert au logiciel et au téléphone : un seul endroit pour les dessins.
 - « Effacer le plan » demande confirmation.
 
