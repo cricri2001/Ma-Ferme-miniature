@@ -75,6 +75,7 @@ TABLES = {
             ("width", "Largeur (cm)", "number", None),
             ("length", "Longueur (cm)", "number", None),
             ("notes", "Notes", "notes", None),
+            ("image", "Photo", "image", None),
         ],
     },
 }

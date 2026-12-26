@@ -14,7 +14,7 @@ from pathlib import Path
 import database
 
 TARGET = Path.home() / "photos_ferme.zip"
-TABLES = ("equipment", "wishlist")
+TABLES = ("equipment", "wishlist", "buildings")
 MAX_SIDE = 1200
 PER_RECORD = 3  # la photo principale puis deux autres
 

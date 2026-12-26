@@ -107,6 +107,8 @@ def initialize():
             ("equipment", "purchase_date", "TEXT DEFAULT ''"),
             ("equipment", "tool_type", "TEXT DEFAULT ''"),
             ("wishlist", "tool_type", "TEXT DEFAULT ''"),
+            ("buildings", "image_path", "TEXT DEFAULT ''"),
+            ("buildings", "image_credit", "TEXT DEFAULT ''"),
             ("diorama_items", "rotation", "REAL DEFAULT 0"),
             ("diorama_items", "ref_id", "INTEGER"),
             ("diorama_items", "detail", "TEXT DEFAULT ''"),

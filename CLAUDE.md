@@ -26,6 +26,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - L'ancienne photo n'est supprimée qu'après « Enregistrer » ; annuler ne
   supprime que la photo nouvellement choisie.
 - Supprimer un équipement supprime aussi sa photo.
+- Les bâtiments ont des photos comme le matériel (pas de marque : la recherche
+  d'images part du type).
 
 ### Listes et fiches (`ui_records.py`, `records.py`, `search.py`)
 - Recherche sans accents ni casse, filtres par choix ; une ligne masquée ne

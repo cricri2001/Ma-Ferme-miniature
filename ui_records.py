@@ -94,7 +94,9 @@ class RecordDialog(QDialog):
             self.photo.setToolTip(self.image_credit)
 
     def choose_image(self):
-        query = " ".join(self.inputs[k].text().strip() for k in ("brand", "name")).strip()
+        first = (self.inputs["brand"].text() if "brand" in self.inputs
+                 else self.inputs["category"].currentText())
+        query = f"{first.strip()} {self.inputs['name'].text().strip()}".strip()
         path, credit = choose_commons_image(query, self)
         if not path:
             return
@@ -226,7 +228,7 @@ class DetailDialog(QDialog):
         record = records.get(self.page.table_name, self.record_id)
         if record is None:
             return
-        path, credit = choose_commons_image(f"{record['brand']} {record['name']}".strip(), self)
+        path, credit = choose_commons_image(f"{record.get('brand', record.get('category')) or ''} {record['name']}".strip(), self)
         if path:
             records.add_photo(self.page.table_name, self.record_id, path, credit)
             self.refresh()
