@@ -19,7 +19,10 @@ KEYWORDS = {
     "Bâtiment": (("stabulation", "stabulation"), ("etable", "etable"), ("hangar", "hangar"),
                  ("silo", "silo"), ("atelier", "atelier"), ("maison", "maison")),
     # Les noms précis passent avant la catégorie générale.
-    "Matériel": (("moissonneuse", "moissonneuse"), ("charrue", "charrue"), ("semoir", "semoir"),
+    "Matériel": (("moissonneuse", "moissonneuse"), ("manitou", "telescopique"), ("telescopique", "telescopique"),
+                 ("chargeur", "telescopique"), ("range rover", "voiture"), ("urus", "voiture"),
+                 ("voiture", "voiture"), ("gp 3.612", "presse"), ("gp3.612", "presse"),
+                 ("charrue", "charrue"), ("semoir", "semoir"),
                  ("pulverisateur", "pulverisateur"), ("faucheuse", "faucheuse"), ("presse", "presse"),
                  ("epandeur", "epandeur"), ("lisier", "citerne"), ("citerne", "citerne"),
                  ("dechaumeur", "dechaumeur"), ("cultivateur", "dechaumeur"), ("herse", "dechaumeur"),
@@ -31,7 +34,8 @@ BRAND_COLORS = (("john deere", "#367c2b"), ("fendt", "#4a7a2c"), ("claas", "#9bb
                 ("deutz", "#66a83c"), ("kubota", "#e8651a"), ("valtra", "#c0392b"),
                 ("renault", "#e8901a"), ("kuhn", "#c8102e"), ("krone", "#1b6b35"),
                 ("amazone", "#1f7a3d"), ("lemken", "#1e5aa8"), ("pottinger", "#2f7d32"),
-                ("joskin", "#2f8f4e"))
+                ("joskin", "#2f8f4e"), ("manitou", "#d62828"), ("range rover", "#3a4750"),
+                ("urus", "#f2c200"))
 FALLBACK = {"Parcelle": "labour", "Bâtiment": "batiment", "Matériel": "materiel"}
 
 
@@ -134,6 +138,21 @@ def drawing(style, w, h):
                 rect(0.08, 0.08, 0.18, 0.22, tyre), rect(0.74, 0.08, 0.18, 0.22, tyre),
                 rect(0.3, 0.02, 0.4, 0.55, brand or "#3d8b3d"), rect(0.22, 0.5, 0.56, 0.38, brand or "#e8c84a"),
                 rect(0.3, 0.56, 0.4, 0.24, "#cfe6f0")]
+    if style == "telescopique":  # flèche sur le côté de la cabine
+        body = brand or "#d62828"
+        return [rect(0, 0.16, 0.22, 0.24, tyre), rect(0.78, 0.16, 0.22, 0.24, tyre),
+                rect(0, 0.68, 0.22, 0.24, tyre), rect(0.78, 0.68, 0.22, 0.24, tyre),
+                rect(0.16, 0.2, 0.68, 0.76, body), rect(0.2, 0.46, 0.3, 0.3, "#cfe6f0"),
+                rect(0.56, 0.08, 0.2, 0.82, "#3d3f42"), rect(0.3, 0, 0.66, 0.09, "#55595c")]
+    if style == "voiture":
+        body = brand or "#7d8a96"
+        glass = "#a9c8d8"
+        return [rect(0, 0.14, 0.14, 0.18, tyre), rect(0.86, 0.14, 0.14, 0.18, tyre),
+                rect(0, 0.68, 0.14, 0.18, tyre), rect(0.86, 0.68, 0.14, 0.18, tyre),
+                ("polygon", [(x * w, y * h) for x, y in ((0.22, 0.02), (0.78, 0.02), (0.93, 0.14), (0.93, 0.94),
+                             (0.82, 0.99), (0.18, 0.99), (0.07, 0.94), (0.07, 0.14))], body),
+                ("polygon", [(x * w, y * h) for x, y in ((0.2, 0.32), (0.8, 0.32), (0.72, 0.45), (0.28, 0.45))], glass),
+                rect(0.24, 0.76, 0.52, 0.1, glass)]
     if style == "moissonneuse":
         return [rect(0, 0, 1, 0.16, "#8a2f25"), rect(0.04, 0.2, 0.18, 0.24, tyre),
                 rect(0.78, 0.2, 0.18, 0.24, tyre), rect(0.2, 0.16, 0.6, 0.76, brand or "#d8a91f"),

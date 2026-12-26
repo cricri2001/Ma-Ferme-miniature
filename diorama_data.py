@@ -2,11 +2,15 @@
 from contextlib import closing
 
 import database
+import shapes
 from records import query
 
 DEFAULT_TABLE = (190.0, 120.0)
 # Tailles approximatives au 1/32 pour le matériel (largeur, longueur).
 MACHINE_SIZES = {"Tracteur": (9, 15), "Moissonneuse": (18, 25), "Remorque": (9, 20), "Outil": (10, 9)}
+# Certaines machines ont leur propre taille, quelle que soit la catégorie.
+STYLE_SIZES = {"tracteur": (9, 15), "moissonneuse": (18, 25), "remorque": (9, 20), "presse": (9, 14),
+               "telescopique": (8, 16), "voiture": (6.5, 16)}
 # Éléments sans fiche : (nom, origine, détail, largeur, longueur)
 FREE = (
     ("Champ de blé", "Parcelle", "Blé", 40, 30), ("Champ de céréales", "Parcelle", "Céréales", 40, 30),
@@ -51,10 +55,12 @@ def catalog():
         entries.append(_entry(f"Parcelle : {r['name']} ({r['crop'] or 'sans culture'})",
                               "Parcelle", r["name"], r["crop"], 40, 30, r["id"]))
     for r in query("SELECT * FROM equipment ORDER BY name"):
-        width, height = MACHINE_SIZES.get(r["category"], (8, 8))
+        detail = f"{r['category']} {r['brand'] or ''} {r['name']}"
+        style = shapes.style_of("Matériel", detail).partition(":")[0]
+        width, height = STYLE_SIZES.get(style) or MACHINE_SIZES.get(r["category"], (8, 8))
         entries.append(_entry(f"Matériel : {r['name']} ({r['category']})",
                               "Matériel", r["name"],
-                              f"{r['category']} {r['brand'] or ''} {r['name']}", width, height, r["id"]))
+                              detail, width, height, r["id"]))
     entries += [_entry(f"Libre : {name}", kind, name, detail, width, height)
                 for name, kind, detail, width, height in FREE]
     return entries
