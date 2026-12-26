@@ -67,3 +67,9 @@ lorsque le projet publiera des versions dans GitHub Releases.
 - Le bouton ⚙, en bas à gauche, ouvre les paramètres.
 - Les cotations ne portent, par défaut, que sur les cultures en cours.
 - `python3 exporter_photos.py` (ou ⚙ → Exporter les photos) crée `photos_ferme.zip` dans votre dossier personnel.
+
+## Diorama
+
+- Deux doigts sur le pavé tactile (ou la molette) pour zoomer ; tirer le fond pour se déplacer ; « Vue entière » pour revenir.
+- « Atteler / Dételer » place une remorque derrière un tracteur ou un chariot télescopique.
+- Le nom d'une machine apparaît au survol.

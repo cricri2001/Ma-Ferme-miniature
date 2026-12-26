@@ -18,6 +18,9 @@ class SettingsDialog(QDialog):
         self.current_only = QCheckBox("Seulement les cultures en cours")
         self.current_only.setChecked(cotations.current_only())
         layout.addRow("Cotations", self.current_only)
+        self.by_size = QCheckBox("Saisir la largeur et la longueur (sinon la surface)")
+        self.by_size.setChecked(records.fields_by_size())
+        layout.addRow("Parcelles", self.by_size)
         self.sizes = []
         for label, value in zip(("Largeur de la table (cm)", "Profondeur de la table (cm)"),
                                 diorama_data.table_size()):
@@ -58,5 +61,6 @@ class SettingsDialog(QDialog):
 
     def accept(self):
         records.set_setting("quotes_current_only", "1" if self.current_only.isChecked() else "0")
+        records.set_setting("fields_by_size", "1" if self.by_size.isChecked() else "0")
         diorama_data.set_table_size(*(box.value() for box in self.sizes))
         super().accept()

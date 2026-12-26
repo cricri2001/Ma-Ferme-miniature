@@ -22,6 +22,25 @@ def set_setting(key, value):
     query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
 
 
+def fields_by_size():
+    """Parcelles saisies en largeur et longueur (réglage), sinon en surface."""
+    return get_setting("fields_by_size", "1") == "1"
+
+
+def hidden_keys(table):
+    """Champs masqués d'après les paramètres."""
+    if table != "fields":
+        return set()
+    return {"area"} if fields_by_size() else {"width", "length"}
+
+
+def missing_size(table, values):
+    """Message si les dimensions d'une parcelle sont obligatoires et absentes."""
+    if table == "fields" and fields_by_size() and not (values.get("width", 0) > 0 and values.get("length", 0) > 0):
+        return "Merci de renseigner la largeur et la longueur de la parcelle."
+    return ""
+
+
 def get(table, record_id):
     rows = query(f"SELECT * FROM {table} WHERE id = ?", (record_id,))
     return rows[0] if rows else None

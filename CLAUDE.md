@@ -60,6 +60,14 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   photos, reconnu au nom exact de la fiche. Il passe avant la gamme d'outil.
 - `shapes.py` sert au logiciel et au téléphone : un seul endroit pour les dessins.
 - « Effacer le plan » demande confirmation.
+- Zoom au pavé tactile (deux doigts ou pincement) ; tirer le fond déplace la vue.
+- Le nom du matériel n'est jamais écrit sur le plan : infobulle seulement.
+- Attelage (`hitch.py`) : une remorque derrière un tracteur ou un télescopique,
+  enregistré par `uid` / `hitch` ; la remorque suit son véhicule.
+- Tout est à la même échelle (cm) : parcelles et bâtiments d'après leur fiche
+  (une taille modifiée sur le plan y est reportée).
+- Parcelles : largeur et longueur obligatoires, ou surface (réglage ⚙).
+- Étape suivante demandée : la 3D.
 
 ### Cotations (`cotations.py`, `ui_cotations.py`)
 - API publique sans clé de la Commission européenne (`cereal/prices`,

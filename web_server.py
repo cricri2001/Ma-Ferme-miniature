@@ -273,7 +273,8 @@ class Handler(BaseHTTPRequestHandler):
                            f"style='transform:rotate({records.rotation(row['image_path'])}deg)'>")
             details = " · ".join(
                 f"{esc(label)} : {esc(format_value(key, row[key]))}"
-                for key, label in spec["columns"][1:] if format_value(key, row[key]))
+                for key, label in spec["columns"][1:]
+                if key not in records.hidden_keys(table) and format_value(key, row[key]))
             cards.append(f"<a class='card' href='/{table}/{row['id']}'>{picture}"
                          f"<div><b>{esc(row['name'])}</b><br><small>{details}</small></div></a>")
         self.page(f"<h1>{spec['title']}</h1><a class='button' href='/{table}/nouveau'>＋ Ajouter</a>"
@@ -307,6 +308,8 @@ class Handler(BaseHTTPRequestHandler):
         record_id = record.get("id")
         rows = []
         for key, label, kind, options in TABLES[table]["fields"]:
+            if key in records.hidden_keys(table):
+                continue
             value = record.get(key, "")
             if kind == "image":
                 if record_id:
@@ -368,13 +371,20 @@ class Handler(BaseHTTPRequestHandler):
             name = item["name"]
             size = max(0.8, min(3.5, w / max(len(name), 1) * 1.6, h * 0.3))
             drawn = "".join(svg_shape(s) for s in shapes.drawing(shapes.style_of(item["kind"], item["detail"]), w, h))
-            content += (f"<g transform='translate({x:g} {y:g}) rotate({item['rotation'] or 0:g} {w / 2:g} {h / 2:g})'>"
-                        f"{drawn}<text x='{w / 2:g}' y='{h / 2:g}' font-size='{size:g}' text-anchor='middle' "
-                        "dominant-baseline='middle' stroke='white' stroke-width='0.7' paint-order='stroke'>"
-                        f"{esc(name)}</text></g>")
+            extra = ""
+            if item["kind"] == "Matériel":  # nom en infobulle, ou sous le plan quand on touche
+                drawn = f"<title>{esc(name)}</title>{drawn}"
+                extra = (f" data-nom='{esc(name)}' "
+                         "onclick=\"document.getElementById('nom').textContent=this.dataset.nom\"")
+            else:
+                drawn += (f"<text x='{w / 2:g}' y='{h / 2:g}' font-size='{size:g}' text-anchor='middle' "
+                          "dominant-baseline='middle' stroke='white' stroke-width='0.7' paint-order='stroke'>"
+                          f"{esc(name)}</text>")
+            content += (f"<g transform='translate({x:g} {y:g}) rotate({item['rotation'] or 0:g} {w / 2:g} {h / 2:g})'"
+                        f"{extra}>{drawn}</g>")
         self.page(f"<h1>Diorama</h1><p>Table de {width:g} × {depth:g} cm. Consultation seule.</p>"
                   f"<svg viewBox='-2 -2 {width + 4:g} {depth + 4:g}'><rect width='{width:g}' height='{depth:g}' "
-                  f"fill='#dcebd3' stroke='#55715a' stroke-width='0.6'/>{content}</svg>")
+                  f"fill='#dcebd3' stroke='#55715a' stroke-width='0.6'/>{content}</svg><p id='nom'></p>")
 
     # ----- écriture -----
     def read_form(self, limit=None):
@@ -484,6 +494,9 @@ class Handler(BaseHTTPRequestHandler):
                 data[key] = values[key].strip()
         if not data.get("name"):
             return self.form(table, {**record, **data}, "Merci de renseigner le nom.", 400)
+        missing = records.missing_size(table, data)
+        if missing:
+            return self.form(table, {**record, **data}, missing, 400)
         if uploads and not record and table in IMAGE_TABLES:
             if not all(image_type(u) for u in uploads):
                 return self.form(table, data, "Ce fichier n'est pas une image reconnue.", 400)

@@ -52,6 +52,32 @@ def _entry(label, kind, name, detail, width, height, ref_id=None):
             "width": float(width), "height": float(height)}
 
 
+def machine_size(row):
+    """Taille au 1/32 d'un matériel (fiche avec sa colonne `detail`)."""
+    style = shapes.style_of("Matériel", row["detail"]).partition(":")[0]
+    tool = (row["tool_type"] or "").partition(" : ")[2]
+    return (models.SIZES.get(style) or TOOL_SIZES.get(tool) or STYLE_SIZES.get(style)
+            or MACHINE_SIZES.get(row["category"], (8, 8)))
+
+
+def set_record_size(kind, ref_id, width, length):
+    """Une taille changée sur le plan est reportée sur la fiche (parcelle ou bâtiment)."""
+    query(f"UPDATE {SOURCES[kind][0]} SET width = ?, length = ? WHERE id = ?", (width, length, ref_id))
+
+
+def _resize_machines(items):
+    """Une seule fois : les machines déjà posées prennent la taille de leur modèle."""
+    if query("SELECT 1 FROM settings WHERE key = 'diorama_scale'"):
+        return
+    for item in items:
+        if item["kind"] == "Matériel" and item["ref_id"]:
+            found = query(f"SELECT *, {EQUIPMENT_DETAIL} AS detail FROM equipment WHERE id = ?", (item["ref_id"],))
+            if found:
+                item["width"], item["height"] = machine_size(found[0])
+    save_items(items)
+    query("INSERT INTO settings (key, value) VALUES ('diorama_scale', '1')")
+
+
 def catalog():
     """Fiches enregistrées d'abord, puis éléments libres."""
     entries = []
@@ -61,13 +87,10 @@ def catalog():
                               "Bâtiment", r["name"], r["category"], width, height, r["id"]))
     for r in query("SELECT * FROM fields ORDER BY name"):
         entries.append(_entry(f"Parcelle : {r['name']} ({r['crop'] or 'sans culture'})",
-                              "Parcelle", r["name"], r["crop"], 40, 30, r["id"]))
+                              "Parcelle", r["name"], r["crop"], r["width"] or 40, r["length"] or 30, r["id"]))
     for r in query(f"SELECT *, {EQUIPMENT_DETAIL} AS detail FROM equipment ORDER BY name"):
         detail = r["detail"]
-        style = shapes.style_of("Matériel", detail).partition(":")[0]
-        tool = (r["tool_type"] or "").partition(" : ")[2]
-        width, height = (models.SIZES.get(style) or TOOL_SIZES.get(tool) or STYLE_SIZES.get(style)
-                         or MACHINE_SIZES.get(r["category"], (8, 8)))
+        width, height = machine_size(r)
         entries.append(_entry(f"Matériel : {r['name']} ({r['category']})",
                               "Matériel", r["name"],
                               detail, width, height, r["id"]))
@@ -77,15 +100,19 @@ def catalog():
 
 
 def load_items():
-    """Plan enregistré, avec le nom et le type actuels des fiches liées."""
-    items = query("SELECT kind, name, detail, ref_id, x, y, width, height, rotation "
+    """Plan enregistré, avec le nom, le type et les dimensions actuels des fiches liées."""
+    items = query("SELECT kind, name, detail, ref_id, x, y, width, height, rotation, uid, hitch "
                   "FROM diorama_items ORDER BY id")
+    _resize_machines(items)
     for item in items:
         if item["ref_id"] and item["kind"] in SOURCES:
             table, column = SOURCES[item["kind"]]
-            found = query(f"SELECT name, {column} AS detail FROM {table} WHERE id = ?", (item["ref_id"],))
+            found = query(f"SELECT *, {column} AS fiche_detail FROM {table} WHERE id = ?", (item["ref_id"],))
             if found:
-                item["name"], item["detail"] = found[0]["name"], found[0]["detail"] or ""
+                item["name"], item["detail"] = found[0]["name"], found[0]["fiche_detail"] or ""
+                if table != "equipment":  # parcelles et bâtiments : la fiche donne les dimensions
+                    item["width"] = found[0]["width"] or item["width"]
+                    item["height"] = found[0]["length"] or item["height"]
     return items
 
 
@@ -93,5 +120,6 @@ def save_items(items):
     with closing(database.connect()) as db, db:
         db.execute("DELETE FROM diorama_items")
         db.executemany(
-            "INSERT INTO diorama_items (kind, name, detail, ref_id, x, y, width, height, rotation) "
-            "VALUES (:kind, :name, :detail, :ref_id, :x, :y, :width, :height, :rotation)", items)
+            "INSERT INTO diorama_items (kind, name, detail, ref_id, x, y, width, height, rotation, uid, hitch) "
+            "VALUES (:kind, :name, :detail, :ref_id, :x, :y, :width, :height, :rotation, :uid, :hitch)",
+            [{"uid": "", "hitch": "", **item} for item in items])

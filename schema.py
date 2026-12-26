@@ -57,10 +57,13 @@ TABLES = {
     },
     "fields": {
         "title": "Parcelles",
-        "columns": [("name", "Parcelle"), ("crop", "Culture"), ("area", "Surface (m²)"), ("status", "Statut")],
+        "columns": [("name", "Parcelle"), ("crop", "Culture"), ("width", "Largeur (cm)"), ("length", "Longueur (cm)"),
+                    ("area", "Surface (m²)"), ("status", "Statut")],
         "fields": [
             ("name", "Nom", "text", None),
             ("crop", "Culture", "choice", CROPS),
+            ("width", "Largeur (cm)", "number", None),
+            ("length", "Longueur (cm)", "number", None),
             ("area", "Surface en m²", "number", None),
             ("status", "Statut", "choice", ["À planifier", "Semée", "En croissance", "Récoltée"]),
             ("notes", "Notes", "notes", None),
@@ -94,6 +97,8 @@ def format_value(key, value):
     """Texte affiché dans les listes."""
     if key == "price":
         return money(value) if value else ""
+    if key in ("width", "length", "area"):
+        return f"{value:g}" if value else ""
     if key == "tool_type" and value == "Aucun":
         return ""
     return "" if value is None else str(value)

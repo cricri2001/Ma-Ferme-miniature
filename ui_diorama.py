@@ -1,5 +1,7 @@
 """Atelier diorama 2D à l'échelle : une unité de la scène vaut un centimètre."""
-from PySide6.QtCore import Qt, QPointF, QRectF
+import uuid
+
+from PySide6.QtCore import Qt, QEvent, QPointF, QRectF
 from PySide6.QtGui import QColor, QBrush, QPen, QPainter, QShortcut, QKeySequence, QPolygonF
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QDialog, QFormLayout,
@@ -8,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 import diorama_data
+import hitch
 import shapes
 
 
@@ -38,6 +41,8 @@ class DioramaItem(QGraphicsRectItem):
         self.kind, self.name, self.ref_id = data["kind"], data["name"], data["ref_id"]
         self.detail = data["detail"] or ""
         self.style = shapes.style_of(self.kind, self.detail)
+        self.uid = data.get("uid") or uuid.uuid4().hex
+        self.hitch = data.get("hitch") or ""  # uid du véhicule qui tire
         self.backing = QGraphicsRectItem(self)  # fond clair derrière le nom
         self.backing.setBrush(QBrush(QColor(255, 255, 255, 190)))
         self.backing.setPen(QPen(Qt.NoPen))
@@ -59,6 +64,9 @@ class DioramaItem(QGraphicsRectItem):
         x, y = (width - bounds.width() * scale) / 2, (height - bounds.height() * scale) / 2
         self.label.setPos(x, y)
         self.backing.setRect(x - 0.3, y, bounds.width() * scale + 0.6, bounds.height() * scale)
+        # Le nom du matériel n'apparaît que dans l'infobulle.
+        self.label.setVisible(self.kind != "Matériel")
+        self.backing.setVisible(self.kind != "Matériel")
         self.setToolTip(f"{self.kind} : {self.name} — {width:g} × {height:g} cm")
         self.update()
 
@@ -77,26 +85,63 @@ class DioramaItem(QGraphicsRectItem):
     def data_dict(self):
         return {"kind": self.kind, "name": self.name, "detail": self.detail, "ref_id": self.ref_id,
                 "x": self.x(), "y": self.y(), "width": self.rect().width(), "height": self.rect().height(),
-                "rotation": self.rotation()}
+                "rotation": self.rotation(), "uid": self.uid, "hitch": self.hitch}
+
+    def geometry_cm(self):
+        return self.x(), self.y(), self.rect().width(), self.rect().height(), self.rotation()
 
 
 class DioramaView(QGraphicsView):
-    """Vue ajustée à la table, qui signale la fin d'un déplacement."""
-    def __init__(self, scene, on_release):
+    """Vue de la table : zoom au pavé tactile ou à la molette, déplacement en tirant le fond."""
+    MAX_ZOOM = 15.0
+
+    def __init__(self, scene, on_move, on_release):
         super().__init__(scene)
+        self.on_move = on_move
         self.on_release = on_release
+        self.zoom = 1.0  # 1 = table entière
         self.setRenderHint(QPainter.Antialiasing)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
 
     def fit(self):
         self.fitInView(self.sceneRect(), Qt.KeepAspectRatio)
+        self.scale(self.zoom, self.zoom)
+
+    def show_all(self):
+        self.zoom = 1.0
+        self.fit()
+
+    def zoom_by(self, factor):
+        target = min(max(self.zoom * factor, 1.0), self.MAX_ZOOM)
+        if target == 1.0:
+            self.show_all()
+        else:
+            factor, self.zoom = target / self.zoom, target
+            self.scale(factor, factor)
+
+    def wheelEvent(self, event):  # deux doigts sur le pavé tactile, ou molette
+        delta = event.angleDelta().y() or event.pixelDelta().y()
+        self.zoom_by(1.0015 ** delta)
+        event.accept()
+
+    def viewportEvent(self, event):  # pincement, quand le système le transmet
+        if event.type() == QEvent.NativeGesture and event.gestureType() == Qt.ZoomNativeGesture:
+            self.zoom_by(1.0 + event.value())
+            return True
+        return super().viewportEvent(event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.fit()
+        if self.zoom == 1.0:  # zoomé, les barres de défilement ne doivent pas recentrer
+            self.fit()
 
     def showEvent(self, event):
         super().showEvent(event)
         self.fit()
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        self.on_move()
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
@@ -120,15 +165,17 @@ class DioramaPage(QWidget):
         bar = QHBoxLayout()
         for text, slot in (("Modifier…", self.edit_item), ("Pivoter 15°", lambda: self.rotate(15)),
                            ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer l'élément", self.delete_items),
-                           ("Table…", self.edit_table), ("Effacer le plan", self.clear_plan)):
+                           ("Atteler / Dételer", self.toggle_hitch),
+                           ("Table…", self.edit_table), ("Effacer le plan", self.clear_plan),
+                           ("Vue entière", lambda: self.view.show_all())):
             bar.addWidget(self.button(text, slot))
         layout.addLayout(bar)
 
         self.scene = QGraphicsScene()
         self.items = []
-        self.view = DioramaView(self.scene, self.save)
+        self.view = DioramaView(self.scene, self.follow, self.save)
         self.view.setMinimumHeight(420)
-        self.view.setDragMode(QGraphicsView.RubberBandDrag)
+        self.view.setDragMode(QGraphicsView.ScrollHandDrag)
         layout.addWidget(self.view)
         self.size_label = QLabel()
         self.size_label.setObjectName("muted")
@@ -156,7 +203,8 @@ class DioramaPage(QWidget):
         self.scene.addRect(0, 0, width, depth, _pen(), QBrush(QColor("#dcebd3"))).setZValue(-1)
         for data in diorama_data.load_items():
             self.create_item(data)
-        self.size_label.setText(f"Table : {width:g} × {depth:g} cm")
+        self.follow()
+        self.size_label.setText(f"Table : {width:g} × {depth:g} cm — zoom : deux doigts sur le pavé tactile")
         self.view.fit()
 
     def create_item(self, data):
@@ -165,7 +213,59 @@ class DioramaPage(QWidget):
         self.items.append(item)
         return item
 
+    def follow(self):
+        """Replace chaque remorque attelée derrière son véhicule."""
+        pullers = {item.uid: item for item in self.items}
+        for item in self.items:
+            puller = pullers.get(item.hitch)
+            if item.hitch and puller is None:  # véhicule supprimé
+                item.hitch = ""
+            item.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable, not item.hitch)
+            if item.hitch:
+                x, y, angle = hitch.towed_place(puller.geometry_cm(), item.rect().width(), item.rect().height())
+                item.setPos(x, y)
+                item.setRotation(angle)
+
+    def toggle_hitch(self):
+        items = self.selected()
+        if not items:
+            return
+        item = items[0]
+        if item.hitch:
+            item.hitch = ""
+        elif hitch.can_pull(item.kind, item.detail):
+            towed = [other for other in self.items if other.hitch == item.uid]
+            if towed:
+                towed[0].hitch = ""
+            else:
+                free = [o for o in self.items if not o.hitch and hitch.can_be_towed(o.kind, o.detail)]
+                if not free:
+                    QMessageBox.information(self, "Attelage", "Ajoute d'abord une remorque libre sur le plan.")
+                    return
+                self.nearest(item, free).hitch = item.uid
+        elif hitch.can_be_towed(item.kind, item.detail):
+            busy = {other.hitch for other in self.items}
+            free = [o for o in self.items if o.uid not in busy and hitch.can_pull(o.kind, o.detail)]
+            if not free:
+                QMessageBox.information(self, "Attelage",
+                                        "Aucun tracteur ou chariot télescopique libre sur le plan.")
+                return
+            item.hitch = self.nearest(item, free).uid
+        else:
+            QMessageBox.information(self, "Attelage",
+                                    "Sélectionne une remorque, un tracteur ou un chariot télescopique.")
+            return
+        self.follow()
+        self.save()
+
+    def nearest(self, item, others):
+        def distance(other):
+            (x1, y1, w1, h1, _), (x2, y2, w2, h2, _) = item.geometry_cm(), other.geometry_cm()
+            return (x1 + w1 / 2 - x2 - w2 / 2) ** 2 + (y1 + h1 / 2 - y2 - h2 / 2) ** 2
+        return min(others, key=distance)
+
     def save(self):
+        self.follow()
         diorama_data.save_items([item.data_dict() for item in self.items])
 
     def add_item(self):
@@ -220,6 +320,8 @@ class DioramaPage(QWidget):
         if result:
             item.name = result[0] or item.name  # fiche liée : nom inchangé
             item.resize(*result[1])
+            if item.ref_id and item.kind in ("Parcelle", "Bâtiment"):
+                diorama_data.set_record_size(item.kind, item.ref_id, *result[1])
             self.save()
 
     def rotate(self, angle):

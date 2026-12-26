@@ -17,8 +17,11 @@ from ui_images import load_pixmap
 
 
 class RecordDialog(QDialog):
-    def __init__(self, title, fields, parent=None):
+    def __init__(self, title, fields, parent=None, table=""):
         super().__init__(parent)
+        self.table = table
+        hidden = records.hidden_keys(table)
+        fields = [field for field in fields if field[0] not in hidden]
         self.setWindowTitle(title)
         self.setMinimumWidth(360)
         self.form = QFormLayout(self)
@@ -120,6 +123,11 @@ class RecordDialog(QDialog):
     def accept(self):
         if "name" in self.inputs and not self.inputs["name"].text().strip():
             QMessageBox.warning(self, "Champ obligatoire", "Merci de renseigner le nom.")
+            return
+        sizes = {key: self.inputs[key].value() for key in ("width", "length") if key in self.inputs}
+        message = records.missing_size(self.table, sizes)
+        if message:
+            QMessageBox.warning(self, "Champ obligatoire", message)
             return
         if self.image_path:
             records.set_rotation(self.image_path, self.angle)
@@ -317,6 +325,9 @@ class TablePage(QWidget):
 
     def refresh(self):
         self.rows = records.rows(self.table_name)
+        hidden = records.hidden_keys(self.table_name)
+        for c, (key, _) in enumerate(self.columns, 1):
+            self.grid.setColumnHidden(c, key in hidden)
         self.grid.setRowCount(len(self.rows))
         for r, row in enumerate(self.rows):
             self.grid.setItem(r, 0, QTableWidgetItem(str(row["id"])))
@@ -349,7 +360,7 @@ class TablePage(QWidget):
         return int(self.grid.item(row, 0).text())
 
     def add_record(self):
-        dialog = RecordDialog("Ajouter — " + self.title, self.fields, self)
+        dialog = RecordDialog("Ajouter — " + self.title, self.fields, self, self.table_name)
         if dialog.exec() == QDialog.Accepted:
             data = dialog.values()
             keys = list(data)
@@ -367,7 +378,7 @@ class TablePage(QWidget):
         record = records.get(self.table_name, record_id)
         if record is None:
             return
-        dialog = RecordDialog("Modifier — " + self.title, self.fields, self)
+        dialog = RecordDialog("Modifier — " + self.title, self.fields, self, self.table_name)
         dialog.load(record)
         if dialog.exec() != QDialog.Accepted:
             return
