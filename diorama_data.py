@@ -4,6 +4,7 @@ from contextlib import closing
 import database
 import shapes
 from records import query
+from schema import TOOL_RANGES
 
 DEFAULT_TABLE = (190.0, 120.0)
 # Tailles approximatives au 1/32 pour le matériel (largeur, longueur).
@@ -11,6 +12,8 @@ MACHINE_SIZES = {"Tracteur": (9, 15), "Moissonneuse": (18, 25), "Remorque": (9, 
 # Certaines machines ont leur propre taille, quelle que soit la catégorie.
 STYLE_SIZES = {"tracteur": (9, 15), "moissonneuse": (18, 25), "remorque": (9, 20), "presse": (9, 14),
                "telescopique": (8, 16), "voiture": (6.5, 16)}
+# Outils des gammes : nom -> (largeur, longueur)
+TOOL_SIZES = {name: (w, l) for tools in TOOL_RANGES.values() for name, w, l in tools}
 # Éléments sans fiche : (nom, origine, détail, largeur, longueur)
 FREE = (
     ("Champ de blé", "Parcelle", "Blé", 40, 30), ("Champ de céréales", "Parcelle", "Céréales", 40, 30),
@@ -21,11 +24,15 @@ FREE = (
     ("Stabulation", "Bâtiment", "Stabulation", 40, 22), ("Étable", "Bâtiment", "Étable", 25, 18),
     ("Silo", "Bâtiment", "Silo", 12, 12), ("Atelier", "Bâtiment", "Atelier", 18, 14),
     ("Maison", "Bâtiment", "Maison", 18, 14),
-)
+) + tuple((f"{name} ({group})", "Matériel", name, w, l)
+          for group, tools in TOOL_RANGES.items() for name, w, l in tools)
+# Dessin d'un matériel : la gamme d'outil l'emporte sur la catégorie et le nom.
+EQUIPMENT_DETAIL = ("CASE WHEN COALESCE(tool_type, '') NOT IN ('', 'Aucun') "
+                    "THEN substr(tool_type, instr(tool_type, ' : ') + 3) || ' ' || COALESCE(brand, '') "
+                    "ELSE category || ' ' || COALESCE(brand, '') || ' ' || name END")
 # Fiches enregistrées : origine -> (table, colonne qui détermine le dessin)
 SOURCES = {"Bâtiment": ("buildings", "category"), "Parcelle": ("fields", "crop"),
-           "Matériel": ("equipment",
-                        "category || ' ' || COALESCE(brand, '') || ' ' || name")}
+           "Matériel": ("equipment", EQUIPMENT_DETAIL)}
 
 
 def table_size():
@@ -54,10 +61,12 @@ def catalog():
     for r in query("SELECT * FROM fields ORDER BY name"):
         entries.append(_entry(f"Parcelle : {r['name']} ({r['crop'] or 'sans culture'})",
                               "Parcelle", r["name"], r["crop"], 40, 30, r["id"]))
-    for r in query("SELECT * FROM equipment ORDER BY name"):
-        detail = f"{r['category']} {r['brand'] or ''} {r['name']}"
+    for r in query(f"SELECT *, {EQUIPMENT_DETAIL} AS detail FROM equipment ORDER BY name"):
+        detail = r["detail"]
         style = shapes.style_of("Matériel", detail).partition(":")[0]
-        width, height = STYLE_SIZES.get(style) or MACHINE_SIZES.get(r["category"], (8, 8))
+        tool = (r["tool_type"] or "").partition(" : ")[2]
+        width, height = (TOOL_SIZES.get(tool) or STYLE_SIZES.get(style)
+                         or MACHINE_SIZES.get(r["category"], (8, 8)))
         entries.append(_entry(f"Matériel : {r['name']} ({r['category']})",
                               "Matériel", r["name"],
                               detail, width, height, r["id"]))

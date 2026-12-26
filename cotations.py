@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 import database
+import records
 
 API = "https://api.tech.ec.europa.eu/agrifood/api/"
 SERVICES = ("cereal/prices", "oilseeds/prices")
@@ -22,6 +23,63 @@ NAMES = (("durum", "Blé dur"), ("breadmaking", "Blé tendre meunier"), ("feed w
          ("wheat", "Blé tendre"), ("malting barley", "Orge brassicole"), ("barley", "Orge fourragère"),
          ("maize", "Maïs"), ("oat", "Avoine"), ("rye", "Seigle"), ("triticale", "Triticale"),
          ("sorghum", "Sorgho"), ("rapeseed", "Colza"), ("sunflower", "Tournesol"), ("soya", "Soja"))
+
+
+CURRENT_STATUS = ("Semée", "En croissance")
+OILSEEDS = ("Colza", "Tournesol", "Soja")
+CROP_QUOTES = {
+    "Blé": ("Blé tendre meunier", "Blé fourrager", "Blé tendre"),
+    "Blé dur": ("Blé dur",),
+    "Orge": ("Orge brassicole", "Orge fourragère"),
+    "Avoine": ("Avoine",), "Seigle": ("Seigle",), "Triticale": ("Triticale",), "Maïs": ("Maïs",),
+    "Colza": ("Colza",), "Tournesol": ("Tournesol",),
+    "Céréales": tuple(name for _, name in NAMES if name not in OILSEEDS),
+}
+
+
+def current_only():
+    return records.get_setting("quotes_current_only", "1") == "1"
+
+
+def current_crops():
+    """Cultures des parcelles semées ou en croissance."""
+    found = records.query("SELECT DISTINCT crop FROM fields WHERE status IN (?, ?) ORDER BY crop", CURRENT_STATUS)
+    return [r["crop"] for r in found if r["crop"] not in (None, "", "Aucune")]
+
+
+def wanted():
+    """Noms des cours à montrer, ou None pour tous."""
+    if not current_only():
+        return None
+    return {name for crop in current_crops() for name in CROP_QUOTES.get(crop, ())}
+
+
+def needed_services():
+    names = wanted()
+    if names is None:
+        return SERVICES
+    cereal, oilseeds = SERVICES
+    return tuple(s for s, used in ((cereal, names - set(OILSEEDS)), (oilseeds, names & set(OILSEEDS))) if used)
+
+
+def visible_rows(data):
+    names = wanted()
+    return [r for r in data["rows"] if names is None or r["culture"] in names]
+
+
+def notice():
+    """Explique ce qui est demandé quand seules les cultures en cours le sont."""
+    if not current_only():
+        return ""
+    crops = current_crops()
+    if not crops:
+        return ("Aucune culture en cours : passe une parcelle en « Semée » ou « En croissance » "
+                "pour voir ses cours.")
+    text = "Cultures en cours : " + ", ".join(crops) + "."
+    without = [c for c in crops if c not in CROP_QUOTES]
+    if without:
+        text += " Pas de cotation pour : " + ", ".join(without) + "."
+    return text
 
 
 def cache_path():
@@ -116,7 +174,10 @@ def update():
     today = datetime.date.today()
     since = today - datetime.timedelta(days=60)
     rows, errors = [], []
-    for name in SERVICES:
+    services = needed_services()
+    if not services:
+        return cached()  # rien à demander
+    for name in services:
         try:
             received = _service(name, since, today)
             found = summarize(received, since) if isinstance(received, list) else []
@@ -127,7 +188,8 @@ def update():
             errors.append(f"{name} : {error}")
     if not rows:
         raise OSError("Aucun cours reçu. " + " ; ".join(errors))
-    data = {"updated": datetime.datetime.now().isoformat(timespec="minutes"), "rows": rows, "errors": errors}
+    data = {"updated": datetime.datetime.now().isoformat(timespec="minutes"), "rows": rows, "errors": errors,
+            "services": list(services)}
     target = cache_path()
     temporary = target.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -144,6 +206,11 @@ def cached():
 
 
 def is_stale(data):
+    services = needed_services()
+    if not services:
+        return False
+    if set(services) - set(data.get("services", SERVICES)):
+        return True  # une culture ajoutée depuis le dernier téléchargement
     try:
         age = datetime.datetime.now() - datetime.datetime.fromisoformat(data["updated"])
     except (KeyError, ValueError):

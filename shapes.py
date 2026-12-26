@@ -20,9 +20,14 @@ KEYWORDS = {
                  ("silo", "silo"), ("atelier", "atelier"), ("maison", "maison")),
     # Les noms précis passent avant la catégorie générale.
     "Matériel": (("moissonneuse", "moissonneuse"), ("manitou", "telescopique"), ("telescopique", "telescopique"),
-                 ("chargeur", "telescopique"), ("range rover", "voiture"), ("urus", "voiture"),
+                 ("chargeur frontal", "chargeur"), ("chargeur", "telescopique"), ("range rover", "voiture"), ("urus", "voiture"),
                  ("voiture", "voiture"), ("gp 3.612", "presse"), ("gp3.612", "presse"),
-                 ("charrue", "charrue"), ("semoir", "semoir"),
+                 ("charrue", "charrue"), ("semoir", "semoir"), ("planteuse", "semoir"),
+                 ("barre de coupe", "coupe"), ("cueilleur", "coupe"), ("arracheuse", "arracheuse"),
+                 ("epandeur a engrais", "engrais"), ("rouleau", "rouleau"), ("faneuse", "faneuse"),
+                 ("andaineur", "andaineur"), ("enrubanneuse", "enrubanneuse"), ("godet", "godet"),
+                 ("fourche", "fourche"), ("plateau", "plateau"), ("betaillere", "betaillere"),
+                 ("herse rotative", "herse"),
                  ("pulverisateur", "pulverisateur"), ("faucheuse", "faucheuse"), ("presse", "presse"),
                  ("epandeur", "epandeur"), ("lisier", "citerne"), ("citerne", "citerne"),
                  ("dechaumeur", "dechaumeur"), ("cultivateur", "dechaumeur"), ("herse", "dechaumeur"),
@@ -199,6 +204,52 @@ def drawing(style, w, h):
         return [hitch, rect(0, 0.3, 1, 0.14, frame), rect(0, 0.66, 1, 0.1, frame),
                 bar(0.3, 0.3, 0.3, 0.76, frame), bar(0.7, 0.3, 0.7, 0.76, frame)] + [
             disc(i / 8 + 0.01, y, 0.1, 0.2, steel) for i in range(8) for y in (0.42, 0.76)]
+    wheels = [rect(0, 0.55, 0.14, 0.3, "#222622"), rect(0.86, 0.55, 0.14, 0.3, "#222622")]
+    if style == "herse":
+        return [hitch, rect(0, 0.3, 1, 0.42, frame)] + [
+            disc(i / 6 + 0.01, 0.6, 0.14, 0.38, steel) for i in range(6)]
+    if style == "rouleau":
+        return [bar(0.5, 0, 0.05, 0.45, frame, 0.8), bar(0.5, 0, 0.95, 0.45, frame, 0.8),
+                rect(0, 0.45, 1, 0.45, steel)] + [bar(i / 14, 0.45, i / 14, 0.9, "#8b9094", 0.3) for i in range(1, 14)]
+    if style == "engrais":
+        return [hitch, ("polygon", [(x * w, y * h) for x, y in ((0.05, 0.25), (0.95, 0.25), (0.72, 0.75), (0.28, 0.75))],
+                        frame), disc(0.14, 0.7, 0.28, 0.26, steel), disc(0.58, 0.7, 0.28, 0.26, steel)]
+    if style == "faneuse":
+        rotors = [bar(x, 0.7, x + dx, 0.7 + dy, steel, 0.4) for x in (0.125, 0.375, 0.625, 0.875)
+                  for dx, dy in ((0.11, 0), (-0.11, 0), (0, 0.28), (0, -0.28))]
+        return [hitch, bar(0.05, 0.4, 0.95, 0.4, frame, 0.9)] + [
+            bar(x, 0.4, x, 0.7, frame) for x in (0.125, 0.375, 0.625, 0.875)] + rotors
+    if style == "andaineur":
+        spokes = [bar(0.5, 0.62, 0.5 + dx, 0.62 + dy, steel, 0.5) for dx, dy in
+                  ((0.45, 0), (-0.45, 0), (0, 0.36), (0, -0.36), (0.32, 0.26), (-0.32, 0.26),
+                   (0.32, -0.26), (-0.32, -0.26))]
+        return [hitch] + spokes + [disc(0.35, 0.5, 0.3, 0.24, frame)]
+    if style == "enrubanneuse":
+        return [hitch, rect(0.14, 0.35, 0.72, 0.6, frame), disc(0.18, 0.4, 0.64, 0.5, "#e9ece6"),
+                bar(0.18, 0.65, 0.82, 0.65, "#b9beb4", 0.4)] + wheels
+    if style == "coupe":  # barre de récolte, portée à l'avant
+        return [("polygon", [(x * w, y * h) for x, y in ((i / 12, 0.32), ((i + 0.5) / 12, 0), ((i + 1) / 12, 0.32))],
+                 steel) for i in range(12)] + [rect(0, 0.3, 1, 0.45, frame), rect(0.05, 0.4, 0.9, 0.18, "#d9b35f"),
+                                               rect(0.35, 0.75, 0.3, 0.25, steel)]
+    if style == "arracheuse":
+        return [bar(0.5, 0, 0.5, 0.15, frame, 0.8), rect(0.12, 0.12, 0.76, 0.72, frame),
+                rect(0.24, 0.2, 0.52, 0.34, "#8a6c4c"), rect(0.24, 0.6, 0.52, 0.18, "#d9d4c4"),
+                rect(0, 0.55, 0.14, 0.2, "#222622"), rect(0.86, 0.55, 0.14, 0.2, "#222622")] + [
+            disc(0.14 + i * 0.19, 0.84, 0.15, 0.14, steel) for i in range(4)]
+    if style == "chargeur":
+        return [bar(0.2, 1, 0.2, 0.3, frame, 1), bar(0.8, 1, 0.8, 0.3, frame, 1),
+                bar(0.2, 0.65, 0.8, 0.65, frame), rect(0, 0, 1, 0.32, steel)]
+    if style == "godet":
+        return [("polygon", [(x * w, y * h) for x, y in ((0, 0), (1, 0), (0.9, 1), (0.1, 1))], frame),
+                rect(0.1, 0.15, 0.8, 0.6, steel)]
+    if style == "fourche":
+        return [rect(0, 0.65, 1, 0.35, frame)] + [bar(x, 0.65, x, 0, steel, 0.5) for x in (0.08, 0.36, 0.64, 0.92)]
+    if style == "plateau":
+        return [bar(0.5, 0, 0.5, 0.18, "#222622", 0.8), rect(0.08, 0.18, 0.84, 0.82, "#8a6a45")] + [
+            bar(0.08, y, 0.92, y, "#6f4e31", 0.4) for y in (0.35, 0.5, 0.65, 0.82)] + wheels
+    if style == "betaillere":
+        return [bar(0.5, 0, 0.5, 0.2, "#222622", 0.8), rect(0.1, 0.18, 0.8, 0.82, brand or "#c9ced2")] + [
+            bar(0.1, i / 10, 0.9, i / 10, "#7d868c", 0.3) for i in range(3, 10)] + wheels
     if style == "outil":
         tines = [("line", (i + 0.5) * w / 7, h * 0.45, (i + 0.5) * w / 7, h, "#55595c", 0.6) for i in range(7)]
         return [("line", w / 2, 0, w / 2, h * 0.45, "#b5462f", 0.8), rect(0, 0.35, 1, 0.3, "#b5462f")] + tines

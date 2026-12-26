@@ -45,7 +45,7 @@ class CotationsPage(QWidget):
         # Le téléchargement se fait à part pour ne pas figer la fenêtre.
         self.worker = None
         self.error = ""
-        self.tried = False
+        self.tried = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.check_download)
         self.show_data()
@@ -53,13 +53,14 @@ class CotationsPage(QWidget):
     def refresh(self):
         """Appelé à l'ouverture de la page."""
         self.show_data()
-        if not self.tried and cotations.is_stale(cotations.cached()):
+        # Un seul essai automatique, sauf si les cultures demandées changent.
+        if self.tried != cotations.needed_services() and cotations.is_stale(cotations.cached()):
             self.download()
 
     def download(self):
-        if self.worker is not None:
+        if self.worker is not None or not cotations.needed_services():
             return
-        self.tried = True
+        self.tried = cotations.needed_services()
         self.error = ""
         self.update_button.setEnabled(False)
         self.status.setText("Téléchargement des cours… Le service est lent : cela peut prendre quelques minutes.")
@@ -88,9 +89,11 @@ class CotationsPage(QWidget):
         message = cotations.describe(data)
         if self.error:
             message = f"Téléchargement impossible : {self.error}\n{message}"
-        self.status.setText(message)
-        self.grid.setRowCount(len(data["rows"]))
-        for r, row in enumerate(data["rows"]):
+        self.status.setText("\n".join(part for part in (cotations.notice(), message) if part))
+        self.update_button.setEnabled(bool(cotations.needed_services()))
+        rows = cotations.visible_rows(data)
+        self.grid.setRowCount(len(rows))
+        for r, row in enumerate(rows):
             values = [row["culture"], row["market"], row["stage"],
                       f"{cotations.price_text(row['price'])} {row['unit']}",
                       cotations.change_text(row["change"]), row["date"]]

@@ -39,6 +39,13 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   une ancienne valeur hors liste est conservée.
 - Souhaits (`wishlist`) : « Acheté » déplace la fiche et ses photos.
 
+### Outils et paramètres
+- Gammes d'outils : une seule liste, `TOOL_RANGES` (`schema.py`). Une gamme
+  choisie détermine le dessin du diorama, devant la catégorie et le nom.
+- Paramètres : bouton ⚙ discret à côté du numéro de version (`ui_settings.py`).
+- `exporter_photos.py` : zip dans le dossier personnel, base en lecture seule,
+  originaux intacts (seules les copies du zip sont réduites).
+
 ### Diorama (`ui_diorama.py`, `diorama_data.py`, `shapes.py`)
 - Unités en centimètres ; table 190 × 120 cm par défaut, modifiable.
 - L'ancien plan est converti une seule fois (`settings.diorama_unit`).
@@ -54,6 +61,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - API publique sans clé de la Commission européenne (`cereal/prices`,
   `oilseeds/prices`, FR). Jamais appelée en vrai par Claude : la lecture des
   champs est tolérante, à confirmer à l'usage.
+- Par défaut, seuls les cours des parcelles « Semée » ou « En croissance » sont
+  demandés ; aucune requête sans culture en cours.
 - Le service peut être très lent : délai de 120 s, 60 jours demandés.
 - Derniers cours dans `cotations.json` (non versionné) ; téléchargement hors du
   fil de l'interface.

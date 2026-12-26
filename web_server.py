@@ -119,6 +119,12 @@ class WebServer(ThreadingHTTPServer):
         self.failures = []
         self.lock = threading.Lock()
 
+    def renew_code(self):
+        """Nouveau code : les téléphones déjà connectés devront le saisir."""
+        (Path(database.DB_PATH).parent / "web_code.txt").unlink(missing_ok=True)
+        self.code = access_code()
+        self.token = hmac.new(self.code.encode(), b"session", hashlib.sha256).hexdigest()
+
     @property
     def url(self):
         return f"http://{local_address()}:{self.server_port}"
@@ -339,10 +345,11 @@ class Handler(BaseHTTPRequestHandler):
             f"<div class='card'><div><b>{esc(r['culture'])}</b> : {cotations.price_text(r['price'])} "
             f"{esc(r['unit'])} ({cotations.change_text(r['change'])})<br><small>"
             f"{esc(' · '.join(p for p in (r['market'], r['stage'], r['date']) if p))}</small></div></div>"
-            for r in data["rows"])
+            for r in cotations.visible_rows(data))
         self.page(f"<h1>Cotations des cultures</h1><p class='error'>{esc(error)}</p>"
-                  f"<p>{esc(cotations.describe(data))}</p>"
-                  "<form method='post' action='/cotations'><button>Actualiser</button></form>"
+                  f"<p>{esc(cotations.notice())}</p><p>{esc(cotations.describe(data))}</p>"
+                  + ("<form method='post' action='/cotations'><button>Actualiser</button></form>"
+                     if cotations.needed_services() else "") +
                   f"{cards}<p><small>Prix de gros hebdomadaires en France, hors TVA.<br>"
                   f"{esc(cotations.SOURCE)}</small></p>")
 

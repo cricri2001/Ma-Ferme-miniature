@@ -60,3 +60,10 @@ l'écrasement de modifications locales et conserve la base de données
 
 La mise à jour intégrée des exécutables compilés (Windows/Linux) sera ajoutée
 lorsque le projet publiera des versions dans GitHub Releases.
+
+## Outils, paramètres et photos
+
+- Chaque fiche de matériel peut recevoir une **gamme d'outil** (travail du sol, semis, fenaison…).
+- Le bouton ⚙, en bas à gauche, ouvre les paramètres.
+- Les cotations ne portent, par défaut, que sur les cultures en cours.
+- `python3 exporter_photos.py` (ou ⚙ → Exporter les photos) crée `photos_ferme.zip` dans votre dossier personnel.

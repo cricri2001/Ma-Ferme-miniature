@@ -15,6 +15,7 @@ from shortcut import create_shortcut
 from ui_cotations import CotationsPage
 from ui_diorama import DioramaPage
 from ui_records import TablePage
+from ui_settings import SettingsDialog
 from update_manager import check_for_updates
 from web_server import WebServer
 
@@ -27,6 +28,8 @@ QPushButton { background: #356b45; color: white; border: 0; border-radius: 6px; 
 QPushButton:hover { background: #285638; }
 QPushButton#nav { text-align: left; padding: 13px; background: #263d30; }
 QPushButton#nav:checked { background: #4c8059; }
+QPushButton#gear { background: transparent; color: #c8d6ca; padding: 4px; font-size: 18px; }
+QPushButton#gear:hover { background: #4c8059; }
 QWidget#sidebar, QWidget#sidebar QLabel { background: #263d30; }
 QTableWidget { background: white; border: 1px solid #d6dfd5; gridline-color: #e6ece5; }
 QHeaderView::section { background: #dce7dc; padding: 8px; border: 0; font-weight: 600; }
@@ -99,19 +102,24 @@ class MainWindow(QMainWindow):
         update_button.setObjectName("nav")
         update_button.clicked.connect(lambda: check_for_updates(self))
         sidebar.addWidget(update_button)
-        shortcut_button = QPushButton("🖥️  Icône sur le bureau")
-        shortcut_button.setObjectName("nav")
-        shortcut_button.clicked.connect(lambda checked=False: self.add_shortcut())
-        sidebar.addWidget(shortcut_button)
         sidebar.addStretch()
         foot = QLabel("Version 0.1.0 • Échelle 1/32")
         foot.setStyleSheet("color:#c8d6ca; padding:10px;")
-        sidebar.addWidget(foot)
+        gear = QPushButton("⚙")
+        gear.setObjectName("gear")
+        gear.setToolTip("Paramètres")
+        gear.setFixedWidth(34)
+        gear.clicked.connect(lambda checked=False: self.open_settings())
+        foot_bar = QHBoxLayout()
+        foot_bar.addWidget(foot, 1)
+        foot_bar.addWidget(gear)
+        sidebar.addLayout(foot_bar)
         self.phone = QLabel()
         self.phone.setWordWrap(True)
         self.phone.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.phone.setStyleSheet("color:white; padding:10px;")
         sidebar.addWidget(self.phone)
+        self.web = None
         self.start_web_server()
         side_widget = QWidget()
         side_widget.setLayout(sidebar)
@@ -121,6 +129,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(side_widget)
         layout.addWidget(self.stack, 1)
         self.nav_home.setChecked(True)
+
+    def open_settings(self):
+        if SettingsDialog(self).exec():
+            self.show_page(self.stack.currentIndex())
+
+    def show_phone(self):
+        self.phone.setText(f"📱 Sur le téléphone :\n{self.web.url}\nCode : {self.web.code}")
 
     def add_shortcut(self):
         try:
@@ -138,7 +153,7 @@ class MainWindow(QMainWindow):
             return
         self.web.start()
         QApplication.instance().aboutToQuit.connect(self.web.stop)
-        self.phone.setText(f"📱 Sur le téléphone :\n{self.web.url}\nCode : {self.web.code}")
+        self.show_phone()
         self.seen_revision = 0
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_from_phone)

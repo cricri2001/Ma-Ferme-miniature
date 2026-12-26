@@ -13,6 +13,15 @@ def query(sql, params=()):
         return [dict(row) for row in db.execute(sql, params).fetchall()]
 
 
+def get_setting(key, default=""):
+    found = query("SELECT value FROM settings WHERE key = ?", (key,))
+    return found[0]["value"] if found else default
+
+
+def set_setting(key, value):
+    query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
+
+
 def get(table, record_id):
     rows = query(f"SELECT * FROM {table} WHERE id = ?", (record_id,))
     return rows[0] if rows else None
@@ -120,9 +129,10 @@ def buy_wish(record_id):
         notes = "\n".join(part for part in (wish["notes"], wish["shop"] and "Acheté chez : " + wish["shop"]) if part)
         new_id = db.execute(
             "INSERT INTO equipment (name, brand, category, scale, reference, condition, notes, price, "
-            "purchase_date, image_path, image_credit) VALUES (?, ?, ?, ?, ?, 'Neuf', ?, ?, ?, ?, ?)",
+            "purchase_date, image_path, image_credit, tool_type) VALUES (?, ?, ?, ?, ?, 'Neuf', ?, ?, ?, ?, ?, ?)",
             (wish["name"], wish["brand"], wish["category"], wish["scale"], wish["reference"], notes,
-             wish["price"], datetime.date.today().strftime("%d/%m/%Y"), wish["image_path"], wish["image_credit"])
+             wish["price"], datetime.date.today().strftime("%d/%m/%Y"), wish["image_path"], wish["image_credit"],
+             wish["tool_type"])
         ).lastrowid
         db.execute("UPDATE photos SET owner_table = 'equipment', owner_id = ? "
                    "WHERE owner_table = 'wishlist' AND owner_id = ?", (new_id, record_id))
