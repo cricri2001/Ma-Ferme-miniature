@@ -60,6 +60,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   photos, reconnu au nom exact de la fiche. Il passe avant la gamme d'outil.
 - `shapes.py` sert au logiciel et au téléphone : un seul endroit pour les dessins.
 - « Effacer le plan » demande confirmation.
+- Parcelles verrouillées : on ne les déplace qu'après « Déplacer » (clic droit),
+  pour un seul glissement. Elles restent sous les autres éléments.
 - Zoom au pavé tactile (deux doigts ou pincement) ; tirer le fond déplace la vue.
 - Le nom du matériel n'est jamais écrit sur le plan : infobulle seulement.
 - Attelage (`hitch.py`) : une remorque derrière un tracteur ou un télescopique,

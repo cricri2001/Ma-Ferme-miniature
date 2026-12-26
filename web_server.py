@@ -369,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
     def diorama(self):
         width, depth = diorama_data.table_size()
         content = ""
-        for item in diorama_data.load_items():
+        for item in sorted(diorama_data.load_items(), key=lambda i: i["kind"] != "Parcelle"):
             x, y, w, h = item["x"], item["y"], item["width"], item["height"]
             name = item["name"]
             size = max(0.8, min(3.5, w / max(len(name), 1) * 1.6, h * 0.3))

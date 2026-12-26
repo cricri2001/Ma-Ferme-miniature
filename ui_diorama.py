@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QBrush, QPen, QPainter, QShortcut, QKeySequenc
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QDialog, QFormLayout,
     QLineEdit, QDoubleSpinBox, QDialogButtonBox, QMessageBox, QGraphicsView, QGraphicsScene,
-    QGraphicsRectItem, QGraphicsSimpleTextItem
+    QGraphicsRectItem, QGraphicsSimpleTextItem, QMenu
 )
 
 import diorama_data
@@ -48,11 +48,19 @@ class DioramaItem(QGraphicsRectItem):
         self.backing.setBrush(QBrush(QColor(255, 255, 255, 190)))
         self.backing.setPen(QPen(Qt.NoPen))
         self.label = QGraphicsSimpleTextItem(self)
-        self.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable, True)
+        self.unlocked = False  # une parcelle ne se déplace que depuis son menu
+        self.update_lock()
         self.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsSelectable, True)
+        self.setZValue(0 if self.kind == "Parcelle" else 1)  # les parcelles restent sous le reste
         self.resize(data["width"], data["height"])
         self.setPos(data["x"], data["y"])
         self.setRotation(data["rotation"] or 0)
+
+    def movable(self):
+        return not self.hitch and (self.kind != "Parcelle" or self.unlocked)
+
+    def update_lock(self):
+        self.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable, self.movable())
 
     def resize(self, width, height):
         self.setRect(0, 0, width, height)
@@ -96,8 +104,9 @@ class DioramaView(QGraphicsView):
     """Vue de la table : zoom au pavé tactile ou à la molette, déplacement en tirant le fond."""
     MAX_ZOOM = 15.0
 
-    def __init__(self, scene, on_move, on_release):
+    def __init__(self, scene, on_move, on_release, on_menu):
         super().__init__(scene)
+        self.on_menu = on_menu
         self.on_move = on_move
         self.on_release = on_release
         self.zoom = 1.0  # 1 = table entière
@@ -146,7 +155,14 @@ class DioramaView(QGraphicsView):
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
-        self.on_release()
+        self.on_release(event.button() == Qt.LeftButton)
+
+    def contextMenuEvent(self, event):
+        item = self.itemAt(event.pos())
+        while item is not None and not isinstance(item, DioramaItem):
+            item = item.parentItem()  # clic sur le nom écrit dans l'élément
+        if item is not None:
+            self.on_menu(item, event.globalPos())
 
 
 class DioramaPage(QWidget):
@@ -175,7 +191,7 @@ class DioramaPage(QWidget):
 
         self.scene = QGraphicsScene()
         self.items = []
-        self.view = DioramaView(self.scene, self.follow, self.save)
+        self.view = DioramaView(self.scene, self.follow, self.released, self.show_menu)
         self.view.setMinimumHeight(420)
         self.view.setDragMode(QGraphicsView.ScrollHandDrag)
         layout.addWidget(self.view)
@@ -206,7 +222,7 @@ class DioramaPage(QWidget):
         for data in diorama_data.load_items():
             self.create_item(data)
         self.follow()
-        self.size_label.setText(f"Table : {width:g} × {depth:g} cm — zoom : deux doigts sur le pavé tactile")
+        self.size_label.setText(f"Table : {width:g} × {depth:g} cm — zoom : deux doigts sur le pavé tactile — parcelle : clic droit pour la déplacer")
         self.view.fit()
 
     def create_item(self, data):
@@ -219,6 +235,33 @@ class DioramaPage(QWidget):
         self.save()
         View3DDialog(self).exec()
 
+    def show_menu(self, item, position):
+        """Clic droit sur une parcelle : c'est le seul moyen de la déplacer."""
+        if item.kind != "Parcelle":
+            return
+        self.scene.clearSelection()
+        item.setSelected(True)
+        menu = QMenu(self)
+        for text, slot in (("Déplacer", lambda: self.unlock(item)), ("Modifier…", self.edit_item),
+                           ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer", self.delete_items)):
+            menu.addAction(text).triggered.connect(lambda checked=False, s=slot: s())
+        menu.exec(position)
+
+    def unlock(self, item):
+        item.unlocked = True
+        item.update_lock()
+        item.setCursor(Qt.SizeAllCursor)
+
+    def released(self, left):
+        """Fin d'un glissement : enregistre, et reverrouille les parcelles."""
+        if left:
+            for item in self.items:
+                if item.unlocked:
+                    item.unlocked = False
+                    item.update_lock()
+                    item.unsetCursor()
+        self.save()
+
     def follow(self):
         """Replace chaque remorque attelée derrière son véhicule."""
         pullers = {item.uid: item for item in self.items}
@@ -226,7 +269,7 @@ class DioramaPage(QWidget):
             puller = pullers.get(item.hitch)
             if item.hitch and puller is None:  # véhicule supprimé
                 item.hitch = ""
-            item.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable, not item.hitch)
+            item.update_lock()
             if item.hitch:
                 x, y, angle = hitch.towed_place(puller.geometry_cm(), item.rect().width(), item.rect().height())
                 item.setPos(x, y)
