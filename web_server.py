@@ -255,7 +255,8 @@ class Handler(BaseHTTPRequestHandler):
             value = figures.get(table + "_value")
             total = f" — {money(value)}" if value else ""
             cards.append(f"<a class='card' href='/{table}'><b>{spec['title']}</b> : {figures[table]}{total}</a>")
-        self.page("<h1>Ma ferme miniature</h1>" + "".join(cards))
+        due = "".join(f"<div class='card'><div>📅 {esc(text)}</div></div>" for text in records.reminders())
+        self.page("<h1>Ma ferme miniature</h1>" + due + "".join(cards))
 
     def listing(self, table):
         spec = TABLES[table]
@@ -350,12 +351,20 @@ class Handler(BaseHTTPRequestHandler):
         cards = "".join(
             f"<div class='card'><div><b>{esc(r['culture'])}</b> : {cotations.price_text(r['price'])} "
             f"{esc(r['unit'])} ({cotations.change_text(r['change'])})<br><small>"
-            f"{esc(' · '.join(p for p in (r['market'], r['stage'], r['date']) if p))}</small></div></div>"
+            f"{esc(' · '.join(p for p in (r['market'], r['stage'], r['date']) if p))}</small>"
+            + (f"<form method='post' action='/cotations/supprimer'><input type='hidden' name='id' "
+               f"value='{r['manual_id']}'><button class='danger'>Supprimer la saisie</button></form>"
+               if "manual_id" in r else "")
+            + "</div></div>"
             for r in cotations.visible_rows(data))
         self.page(f"<h1>Cotations des cultures</h1><p class='error'>{esc(error)}</p>"
                   f"<p>{esc(cotations.notice())}</p><p>{esc(cotations.describe(data))}</p>"
                   + ("<form method='post' action='/cotations'><button>Actualiser</button></form>"
                      if cotations.needed_services() else "") +
+                  "<h2>Saisir un cours</h2><form method='post' action='/cotations/saisir'><select name='culture'>"
+                  + "".join(f"<option>{esc(c)}</option>" for c in cotations.choices())
+                  + "</select><label>Prix en €/t</label><input type='number' step='0.01' min='1' name='price' required>"
+                  "<button>Ajouter</button></form>"
                   f"{cards}<p><small>Prix de gros hebdomadaires en France, hors TVA.<br>"
                   f"{esc(cotations.SOURCE)}</small></p>")
 
@@ -369,7 +378,7 @@ class Handler(BaseHTTPRequestHandler):
     def diorama(self):
         width, depth = diorama_data.table_size()
         content = ""
-        for item in sorted(diorama_data.load_items(), key=lambda i: i["kind"] != "Parcelle"):
+        for item in sorted(diorama_data.load_items(), key=lambda i: not shapes.is_ground(i["kind"], i["detail"])):
             x, y, w, h = item["x"], item["y"], item["width"], item["height"]
             name = item["name"]
             size = max(0.8, min(3.5, w / max(len(name), 1) * 1.6, h * 0.3))
@@ -379,13 +388,13 @@ class Handler(BaseHTTPRequestHandler):
                 drawn = f"<title>{esc(name)}</title>{drawn}"
                 extra = (f" data-nom='{esc(name)}' "
                          "onclick=\"document.getElementById('nom').textContent=this.dataset.nom\"")
-            else:
+            elif item["kind"] != "Décor":
                 drawn += (f"<text x='{w / 2:g}' y='{h / 2:g}' font-size='{size:g}' text-anchor='middle' "
                           "dominant-baseline='middle' stroke='white' stroke-width='0.7' paint-order='stroke'>"
                           f"{esc(name)}</text>")
             content += (f"<g transform='translate({x:g} {y:g}) rotate({item['rotation'] or 0:g} {w / 2:g} {h / 2:g})'"
                         f"{extra}>{drawn}</g>")
-        self.page(f"<h1>Diorama</h1><p>Table de {width:g} × {depth:g} cm. Consultation seule.</p>"
+        self.page(f"<h1>Diorama</h1><p>{esc(diorama_data.current_plan())} — table de {width:g} × {depth:g} cm. Consultation seule.</p>"
                   "<a class='button' href='/diorama3d'>Vue 3D</a>"
                   f"<svg viewBox='-2 -2 {width + 4:g} {depth + 4:g}'><rect width='{width:g}' height='{depth:g}' "
                   f"fill='#dcebd3' stroke='#55715a' stroke-width='0.6'/>{content}</svg><p id='nom'></p>")
@@ -465,6 +474,18 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError as error:
                     return self.quotes(f"Téléchargement impossible : {error}")
                 return self.done("/cotations")
+            if parts == ["cotations", "saisir"]:
+                values = self.read_form(limit=1000)[0]
+                price = float(values.get("price", "").replace(",", "."))
+                if values.get("culture") not in cotations.choices() or not 0 < price <= 5000:
+                    return self.quotes("Saisie invalide.")
+                cotations.add_manual(values["culture"], price)
+                return self.done("/cotations")
+            if parts == ["cotations", "supprimer"]:
+                quote = self.read_form(limit=1000)[0].get("id", "")
+                if quote.isdecimal() and len(quote) <= 12:
+                    cotations.delete_manual(int(quote))
+                return self.done("/cotations")
             if len(parts) < 2 or parts[0] not in TABLES:
                 return self.not_found()
             table = parts[0]
@@ -516,7 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                 data[key] = values[key].strip()
         if not data.get("name"):
             return self.form(table, {**record, **data}, "Merci de renseigner le nom.", 400)
-        missing = records.missing_size(table, data)
+        missing = records.missing_size(table, data) or records.invalid_dates(table, data)
         if missing:
             return self.form(table, {**record, **data}, missing, 400)
         if uploads and not record and table in IMAGE_TABLES:

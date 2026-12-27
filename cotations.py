@@ -62,9 +62,40 @@ def needed_services():
     return tuple(s for s, used in ((cereal, names - set(OILSEEDS)), (oilseeds, names & set(OILSEEDS))) if used)
 
 
+def add_manual(culture, price, day=None):
+    records.query("INSERT INTO manual_quotes (culture, price, day) VALUES (?, ?, ?)",
+                  (culture, round(price, 2), (day or datetime.date.today()).isoformat()))
+
+
+def delete_manual(quote_id):
+    records.query("DELETE FROM manual_quotes WHERE id = ?", (quote_id,))
+
+
+def choices():
+    """Cultures proposées à la saisie, celles en cours d'abord."""
+    current = [name for crop in current_crops() for name in CROP_QUOTES.get(crop, ())]
+    return list(dict.fromkeys(current + [name for _, name in NAMES]))
+
+
+def manual_rows():
+    """Dernière saisie de chaque culture, avec l'écart à la précédente."""
+    series = {}
+    for row in records.query("SELECT * FROM manual_quotes ORDER BY day, id"):
+        series.setdefault(row["culture"], []).append(row)
+    result = []
+    for culture, rows in sorted(series.items()):
+        last = rows[-1]
+        change = round(last["price"] - rows[-2]["price"], 2) if len(rows) > 1 else None
+        result.append({"culture": culture, "market": "Saisie manuelle", "stage": "", "price": last["price"],
+                       "change": change, "unit": "€/t", "manual_id": last["id"],
+                       "date": datetime.date.fromisoformat(last["day"]).strftime("%d/%m/%Y")})
+    return result
+
+
 def visible_rows(data):
+    """Les saisies manuelles, toujours montrées, puis les cours téléchargés utiles."""
     names = wanted()
-    return [r for r in data["rows"] if names is None or r["culture"] in names]
+    return manual_rows() + [r for r in data["rows"] if names is None or r["culture"] in names]
 
 
 def notice():

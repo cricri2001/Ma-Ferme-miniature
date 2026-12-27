@@ -41,6 +41,42 @@ def missing_size(table, values):
     return ""
 
 
+DATE_FIELDS = (("sow_date", "semis"), ("harvest_date", "récolte"))
+
+
+def parse_day(text):
+    try:
+        return datetime.datetime.strptime((text or "").strip(), "%d/%m/%Y").date()
+    except ValueError:
+        return None
+
+
+def invalid_dates(table, values):
+    """Message si une date de culture est mal écrite (vide accepté)."""
+    if table == "fields":
+        for key, label in DATE_FIELDS:
+            if (values.get(key) or "").strip() and parse_day(values[key]) is None:
+                return f"Date de {label} à écrire JJ/MM/AAAA, par exemple 15/10/2026."
+    return ""
+
+
+def reminders(today=None, horizon=30):
+    """Semis et récoltes prévus dans les jours qui viennent, ou dépassés."""
+    today = today or datetime.date.today()
+    found = []
+    for field in query("SELECT * FROM fields"):
+        for key, label, waiting in (("sow_date", "Semis", ("À planifier",)),
+                                    ("harvest_date", "Récolte", ("Semée", "En croissance"))):
+            day = parse_day(field[key])
+            if day is None or field["status"] not in waiting or (day - today).days > horizon:
+                continue
+            left = (day - today).days
+            when = "aujourd'hui" if left == 0 else (f"dans {left} j" if left > 0 else f"en retard de {-left} j")
+            crop = f" ({field['crop']})" if field["crop"] not in (None, "", "Aucune") else ""
+            found.append((day, f"{label} — {field['name']}{crop} : {field[key]}, {when}"))
+    return [text for _, text in sorted(found)]
+
+
 def get(table, record_id):
     rows = query(f"SELECT * FROM {table} WHERE id = ?", (record_id,))
     return rows[0] if rows else None

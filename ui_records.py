@@ -125,9 +125,10 @@ class RecordDialog(QDialog):
             QMessageBox.warning(self, "Champ obligatoire", "Merci de renseigner le nom.")
             return
         sizes = {key: self.inputs[key].value() for key in ("width", "length") if key in self.inputs}
-        message = records.missing_size(self.table, sizes)
+        dates = {key: self.inputs[key].text() for key, _ in records.DATE_FIELDS if key in self.inputs}
+        message = records.missing_size(self.table, sizes) or records.invalid_dates(self.table, dates)
         if message:
-            QMessageBox.warning(self, "Champ obligatoire", message)
+            QMessageBox.warning(self, "Champ à corriger", message)
             return
         if self.image_path:
             records.set_rotation(self.image_path, self.angle)

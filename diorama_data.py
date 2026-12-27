@@ -1,10 +1,11 @@
 """Données du diorama. Toutes les dimensions sont en centimètres."""
+import json
 from contextlib import closing
 
 import database
 import models
 import shapes
-from records import query
+from records import get_setting, query, set_setting
 from schema import TOOL_RANGES
 
 DEFAULT_TABLE = (190.0, 120.0)
@@ -27,6 +28,9 @@ FREE = (
     ("Maison", "Bâtiment", "Maison", 18, 14),
 ) + tuple((f"{name} ({group})", "Matériel", name, w, l)
           for group, tools in TOOL_RANGES.items() for name, w, l in tools)
+FREE += tuple((name, "Décor", name, w, l) for name, w, l in (
+    ("Chemin", 60, 8), ("Cour en béton", 50, 35), ("Clôture", 30, 1.5), ("Haie", 40, 4), ("Arbre", 10, 10),
+    ("Mare", 30, 20), ("Balle ronde", 4, 4), ("Balle carrée", 7, 3), ("Vache", 3, 8), ("Mouton", 2, 3.5)))
 # Dessin d'un matériel : la gamme d'outil l'emporte sur la catégorie et le nom.
 EQUIPMENT_DETAIL = ("CASE WHEN COALESCE(tool_type, '') NOT IN ('', 'Aucun') "
                     "THEN substr(tool_type, instr(tool_type, ' : ') + 3) || ' ' || COALESCE(brand, '') "
@@ -94,15 +98,68 @@ def catalog():
         entries.append(_entry(f"Matériel : {r['name']} ({r['category']})",
                               "Matériel", r["name"],
                               detail, width, height, r["id"]))
-    entries += [_entry(f"Libre : {name}", kind, name, detail, width, height)
+    entries += [_entry(f"{'Décor' if kind == 'Décor' else 'Libre'} : {name}", kind, name, detail, width, height)
                 for name, kind, detail, width, height in FREE]
     return entries
+
+
+MAIN_PLAN = "Plan principal"
+
+
+def plans():
+    try:
+        names = json.loads(get_setting("diorama_plans", "[]"))
+    except ValueError:
+        names = []
+    return names or [MAIN_PLAN]
+
+
+def current_plan():
+    name = get_setting("diorama_plan", MAIN_PLAN)
+    return name if name in plans() else plans()[0]
+
+
+def set_current_plan(name):
+    set_setting("diorama_plan", name)
+
+
+def _check_name(name):
+    name = name.strip()
+    if not name or name in plans():
+        raise ValueError("Choisis un nom qui n'est pas déjà utilisé.")
+    return name
+
+
+def new_plan(name, duplicate=False):
+    name = _check_name(name)
+    items = load_items() if duplicate else []
+    set_setting("diorama_plans", json.dumps(plans() + [name], ensure_ascii=False))
+    set_current_plan(name)
+    save_items(items)
+
+
+def rename_plan(name):
+    name, old = _check_name(name), current_plan()
+    set_setting("diorama_plans", json.dumps([name if p == old else p for p in plans()], ensure_ascii=False))
+    query("UPDATE diorama_items SET plan = ? WHERE plan = ?", (name, old))
+    set_current_plan(name)
+
+
+def delete_plan():
+    """Supprime le plan affiché ; il en reste toujours au moins un."""
+    old = current_plan()
+    others = [p for p in plans() if p != old]
+    if not others:
+        raise ValueError("C'est le seul plan : utilise « Effacer le plan ».")
+    query("DELETE FROM diorama_items WHERE plan = ?", (old,))
+    set_setting("diorama_plans", json.dumps(others, ensure_ascii=False))
+    set_current_plan(others[0])
 
 
 def load_items():
     """Plan enregistré, avec le nom, le type et les dimensions actuels des fiches liées."""
     items = query("SELECT kind, name, detail, ref_id, x, y, width, height, rotation, uid, hitch "
-                  "FROM diorama_items ORDER BY id")
+                  "FROM diorama_items WHERE plan = ? ORDER BY id", (current_plan(),))
     _resize_machines(items)
     for item in items:
         if item["ref_id"] and item["kind"] in SOURCES:
@@ -117,9 +174,11 @@ def load_items():
 
 
 def save_items(items):
+    plan = current_plan()
     with closing(database.connect()) as db, db:
-        db.execute("DELETE FROM diorama_items")
+        db.execute("DELETE FROM diorama_items WHERE plan = ?", (plan,))
         db.executemany(
-            "INSERT INTO diorama_items (kind, name, detail, ref_id, x, y, width, height, rotation, uid, hitch) "
-            "VALUES (:kind, :name, :detail, :ref_id, :x, :y, :width, :height, :rotation, :uid, :hitch)",
-            [{"uid": "", "hitch": "", **item} for item in items])
+            "INSERT INTO diorama_items "
+            "(kind, name, detail, ref_id, x, y, width, height, rotation, uid, hitch, plan) VALUES "
+            "(:kind, :name, :detail, :ref_id, :x, :y, :width, :height, :rotation, :uid, :hitch, :plan)",
+            [{"uid": "", "hitch": "", **item, "plan": plan} for item in items])

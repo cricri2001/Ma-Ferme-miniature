@@ -17,6 +17,9 @@ KEYWORDS = {
                  ("prairie", "prairie"), ("herbe", "prairie"), ("luzerne", "prairie"),
                  ("foin", "prairie"), ("paturage", "prairie"), ("patate", "tubercule"),
                  ("pomme de terre", "tubercule"), ("betterave", "tubercule"), ("vigne", "vigne")),
+    "Décor": (("chemin", "chemin"), ("beton", "beton"), ("cloture", "cloture"), ("haie", "haie"),
+              ("arbre", "arbre"), ("mare", "mare"), ("balle ronde", "balle-ronde"),
+              ("balle carree", "balle-carree"), ("vache", "vache"), ("mouton", "mouton")),
     "Bâtiment": (("stabulation", "stabulation"), ("etable", "etable"), ("hangar", "hangar"),
                  ("silo", "silo"), ("atelier", "atelier"), ("maison", "maison")),
     # Les noms précis passent avant la catégorie générale.
@@ -68,6 +71,14 @@ def style_of(kind, detail):
         if color:
             return f"{style}:{color}"
     return style
+
+
+GROUND_STYLES = {"chemin", "beton", "mare"}
+
+
+def is_ground(kind, detail):
+    """Surface au sol (parcelle, chemin, cour, mare) : sous le reste et verrouillée."""
+    return kind == "Parcelle" or (kind == "Décor" and style_of(kind, detail) in GROUND_STYLES)
 
 
 def _rows(width, height, color, spacing, thickness):
@@ -128,6 +139,37 @@ def drawing(style, w, h):
         return [rect(0, 0, 1, 1, "#c9a97c")] + [(*r[:6], 1.8) for r in rows]
     if style == "labour":
         return [rect(0, 0, 1, 1, "#b39270")] + _rows(w, h, "#8a6c4c", 3, 0.6)
+    # Décor
+    if style == "chemin":
+        return [rect(0, 0, 1, 1, "#c4ae8a")] + [("line", 0.3, h * p, w - 0.3, h * p, "#a8916c", h * 0.12)
+                                               for p in (0.28, 0.72)]
+    if style == "beton":
+        joints = [("line", i * w / 4, 0, i * w / 4, h, "#a9aaa6", 0.3) for i in range(1, 4)]
+        return [rect(0, 0, 1, 1, "#c3c4bf")] + joints + [("line", 0, h / 2, w, h / 2, "#a9aaa6", 0.3)]
+    if style == "mare":
+        return [disc(0, 0, 1, 1, "#8d7b58"), disc(0.06, 0.08, 0.88, 0.84, "#5d9fc4"),
+                disc(0.22, 0.24, 0.4, 0.28, "#7db8d8")]
+    if style == "cloture":
+        posts = max(2, int(w / 5) + 1)
+        return [("line", 0, h / 2, w, h / 2, "#9a7648", min(h * 0.4, 0.6))] + [
+            ("rect", i * (w - min(h, 1)) / (posts - 1), 0, min(h, 1), h, "#6e5030") for i in range(posts)]
+    if style == "haie":
+        return [rect(0, 0.1, 1, 0.8, "#3f7a35")] + _dots(w, h, 3, min(h, 3), "#4f9141")
+    if style == "arbre":
+        return [disc(0, 0, 1, 1, "#356e2f"), disc(0.14, 0.1, 0.62, 0.62, "#468a3a"),
+                disc(0.3, 0.24, 0.3, 0.3, "#5ba34a")]
+    if style == "balle-ronde":
+        return [rect(0, 0, 1, 1, "#d9b95c")] + [("line", i * w / 4, 0, i * w / 4, h, "#b8963c", 0.25)
+                                               for i in range(1, 4)]
+    if style == "balle-carree":
+        return [rect(0, 0, 1, 1, "#dcc066"), ("line", w * 0.3, 0, w * 0.3, h, "#8a7430", 0.25),
+                ("line", w * 0.7, 0, w * 0.7, h, "#8a7430", 0.25)]
+    if style == "vache":
+        return [disc(0.08, 0.2, 0.84, 0.76, "#f2f0ea"), disc(0.15, 0.35, 0.4, 0.2, "#2b2b2b"),
+                disc(0.45, 0.62, 0.42, 0.24, "#2b2b2b"), disc(0.26, 0, 0.48, 0.26, "#2b2b2b"),
+                disc(0.4, 0.02, 0.2, 0.1, "#e8b4a8")]
+    if style == "mouton":
+        return [disc(0, 0.18, 1, 0.82, "#eae6da"), disc(0.25, 0, 0.5, 0.32, "#3b342e")]
     # Bâtiments
     if style == "hangar":
         ribs = [("line", i * w / 10, 0, i * w / 10, h, "#7d868c", 0.3) for i in range(1, 10)]

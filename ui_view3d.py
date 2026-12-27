@@ -1,7 +1,11 @@
 """Fenêtre 3D du diorama : tirer pour tourner, deux doigts pour zoomer."""
+from pathlib import Path
+
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QColor, QBrush, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
+)
 
 import diorama_data
 import view3d
@@ -76,11 +80,17 @@ class View3DDialog(QDialog):
         hint = QLabel("Tirer pour tourner et incliner • deux doigts pour zoomer")
         hint.setObjectName("muted")
         bar.addWidget(hint, 1)
-        for text, slot in (("Vue de départ", self.reset), ("Fermer", self.accept)):
+        for text, slot in (("Exporter en image…", self.export_image), ("Vue de départ", self.reset), ("Fermer", self.accept)):
             button = QPushButton(text)
             button.clicked.connect(lambda checked=False, s=slot: s())
             bar.addWidget(button)
         layout.addLayout(bar)
+
+    def export_image(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter la vue", str(Path.home() / "diorama-3d.png"),
+                                              "Image PNG (*.png)")
+        if path and not self.canvas.grab().save(path if path.lower().endswith(".png") else path + ".png"):
+            QMessageBox.warning(self, "Export impossible", "L'image n'a pas pu être enregistrée.")
 
     def reset(self):
         self.canvas.zoom = 1.0

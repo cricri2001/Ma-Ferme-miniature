@@ -97,6 +97,8 @@ def initialize():
             path TEXT NOT NULL,
             credit TEXT DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS manual_quotes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, culture TEXT NOT NULL, price REAL NOT NULL, day TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS photo_rotations (path TEXT PRIMARY KEY, angle INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
         """)
@@ -113,6 +115,9 @@ def initialize():
             ("fields", "length", "REAL DEFAULT 0"),
             ("diorama_items", "uid", "TEXT DEFAULT ''"),
             ("diorama_items", "hitch", "TEXT DEFAULT ''"),
+            ("diorama_items", "plan", "TEXT DEFAULT 'Plan principal'"),
+            ("fields", "sow_date", "TEXT DEFAULT ''"),
+            ("fields", "harvest_date", "TEXT DEFAULT ''"),
             ("diorama_items", "rotation", "REAL DEFAULT 0"),
             ("diorama_items", "ref_id", "INTEGER"),
             ("diorama_items", "detail", "TEXT DEFAULT ''"),

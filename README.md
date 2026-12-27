@@ -74,3 +74,9 @@ lorsque le projet publiera des versions dans GitHub Releases.
 - « Atteler / Dételer » place une remorque derrière un tracteur ou un chariot télescopique.
 - Le nom d'une machine apparaît au survol.
 - « Vue 3D… » montre la table en volumes (aussi sur le téléphone).
+- Outils attelés à l'avant ou à l'arrière, décor, plusieurs plans, « Annuler » et export en image.
+
+## Cultures et cours
+
+- Dates de semis et de récolte sur les parcelles, avec rappels sur le tableau de bord.
+- « Saisir un cours… » quand le service de la Commission européenne ne répond pas.

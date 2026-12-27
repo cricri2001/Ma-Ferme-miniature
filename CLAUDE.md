@@ -68,6 +68,12 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
   enregistré par `uid` / `hitch` ; la remorque suit son véhicule.
 - Tout est à la même échelle (cm) : parcelles et bâtiments d'après leur fiche
   (une taille modifiée sur le plan y est reportée).
+- Attelage avant (godet, fourche, KM 25F) et arrière (remorques, outils) :
+  un de chaque par véhicule. Décor (`Décor`) : chemin, cour et mare sont au sol.
+- Plans multiples (`diorama_items.plan`), annulation (historique par plan) et
+  export en image.
+- Calendrier : dates de semis et de récolte, rappels à 30 jours sur l'accueil.
+- Cours saisis à la main (`manual_quotes`), toujours affichés.
 - Parcelles : largeur et longueur obligatoires, ou surface (réglage ⚙).
 - 3D (`view3d.py`, sans bibliothèque) : volumes déduits des vues de dessus,
   partagés entre la fenêtre (`ui_view3d.py`) et le téléphone (`/diorama3d`).

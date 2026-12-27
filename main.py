@@ -50,6 +50,11 @@ class Dashboard(QWidget):
         self.stats = QLabel()
         self.stats.setStyleSheet("font-size:18px; background:white; padding:22px; border-radius:8px;")
         layout.addWidget(self.stats)
+        self.due = QLabel()
+        self.due.setWordWrap(True)
+        self.due.setTextFormat(Qt.PlainText)
+        self.due.setStyleSheet("font-size:16px; background:#fff3d6; padding:18px; border-radius:8px;")
+        layout.addWidget(self.due)
         info = QLabel("Commence par enregistrer tes modèles réduits et tes parcelles dans les rubriques à gauche.")
         info.setWordWrap(True)
         layout.addWidget(info)
@@ -65,6 +70,9 @@ class Dashboard(QWidget):
             f"🌱  Parcelles : {figures['fields']}\n\n"
             f"🏠  Bâtiments : {figures['buildings']}"
         )
+        due = records.reminders()
+        self.due.setText("📅  À faire\n" + "\n".join(due) if due else "")
+        self.due.setVisible(bool(due))
 
 
 class MainWindow(QMainWindow):

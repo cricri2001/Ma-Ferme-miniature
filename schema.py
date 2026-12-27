@@ -58,7 +58,8 @@ TABLES = {
     "fields": {
         "title": "Parcelles",
         "columns": [("name", "Parcelle"), ("crop", "Culture"), ("width", "Largeur (cm)"), ("length", "Longueur (cm)"),
-                    ("area", "Surface (m²)"), ("status", "Statut")],
+                    ("area", "Surface (m²)"), ("status", "Statut"),
+                    ("sow_date", "Semis"), ("harvest_date", "Récolte")],
         "fields": [
             ("name", "Nom", "text", None),
             ("crop", "Culture", "choice", CROPS),
@@ -66,6 +67,8 @@ TABLES = {
             ("length", "Longueur (cm)", "number", None),
             ("area", "Surface en m²", "number", None),
             ("status", "Statut", "choice", ["À planifier", "Semée", "En croissance", "Récoltée"]),
+            ("sow_date", "Date de semis (JJ/MM/AAAA)", "text", None),
+            ("harvest_date", "Date de récolte (JJ/MM/AAAA)", "text", None),
             ("notes", "Notes", "notes", None),
         ],
     },

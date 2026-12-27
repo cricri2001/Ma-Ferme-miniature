@@ -4,7 +4,8 @@ import threading
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QBrush, QDesktopServices
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
+    QInputDialog, QMessageBox
 )
 
 import cotations
@@ -26,6 +27,14 @@ class CotationsPage(QWidget):
         live.clicked.connect(lambda checked=False: QDesktopServices.openUrl(QUrl(cotations.LIVE_URL)))
         header.addWidget(live)
         layout.addLayout(header)
+        manual = QHBoxLayout()
+        for text, slot in (("Saisir un cours…", self.add_quote), ("Supprimer la saisie", self.delete_quote)):
+            button = QPushButton(text)
+            button.clicked.connect(lambda checked=False, s=slot: s())
+            manual.addWidget(button)
+        manual.addStretch()
+        layout.addLayout(manual)
+        self.rows = []
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.PlainText)
@@ -82,6 +91,23 @@ class CotationsPage(QWidget):
         self.update_button.setEnabled(True)
         self.show_data()
 
+    def add_quote(self):
+        culture, ok = QInputDialog.getItem(self, "Saisir un cours", "Culture", cotations.choices(), 0, False)
+        if not ok:
+            return
+        price, ok = QInputDialog.getDouble(self, "Saisir un cours", f"{culture} — prix en €/t", 200, 1, 5000, 2)
+        if ok:
+            cotations.add_manual(culture, price)
+            self.show_data()
+
+    def delete_quote(self):
+        index = self.grid.currentRow()
+        if not 0 <= index < len(self.rows) or "manual_id" not in self.rows[index]:
+            QMessageBox.information(self, "Sélection", "Sélectionne d'abord une ligne « Saisie manuelle ».")
+            return
+        cotations.delete_manual(self.rows[index]["manual_id"])
+        self.show_data()
+
     def show_data(self):
         if self.worker is not None:
             return
@@ -91,7 +117,7 @@ class CotationsPage(QWidget):
             message = f"Téléchargement impossible : {self.error}\n{message}"
         self.status.setText("\n".join(part for part in (cotations.notice(), message) if part))
         self.update_button.setEnabled(bool(cotations.needed_services()))
-        rows = cotations.visible_rows(data)
+        rows = self.rows = cotations.visible_rows(data)
         self.grid.setRowCount(len(rows))
         for r, row in enumerate(rows):
             values = [row["culture"], row["market"], row["stage"],

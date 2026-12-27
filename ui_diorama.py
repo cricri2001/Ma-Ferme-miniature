@@ -1,12 +1,14 @@
 """Atelier diorama 2D à l'échelle : une unité de la scène vaut un centimètre."""
 import uuid
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QEvent, QPointF, QRectF
-from PySide6.QtGui import QColor, QBrush, QPen, QPainter, QShortcut, QKeySequence, QPolygonF
+from PySide6.QtGui import QColor, QBrush, QPen, QPainter, QShortcut, QKeySequence, QPolygonF, QImage
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QDialog, QFormLayout,
     QLineEdit, QDoubleSpinBox, QDialogButtonBox, QMessageBox, QGraphicsView, QGraphicsScene,
-    QGraphicsRectItem, QGraphicsSimpleTextItem, QMenu
+    QGraphicsRectItem, QGraphicsSimpleTextItem, QMenu,
+    QFileDialog, QInputDialog
 )
 
 import diorama_data
@@ -48,16 +50,18 @@ class DioramaItem(QGraphicsRectItem):
         self.backing.setBrush(QBrush(QColor(255, 255, 255, 190)))
         self.backing.setPen(QPen(Qt.NoPen))
         self.label = QGraphicsSimpleTextItem(self)
-        self.unlocked = False  # une parcelle ne se déplace que depuis son menu
+        self.ground = shapes.is_ground(self.kind, self.detail)
+        self.side = hitch.slot(self.kind, self.detail)
+        self.unlocked = False  # une surface au sol ne se déplace que depuis son menu
         self.update_lock()
         self.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsSelectable, True)
-        self.setZValue(0 if self.kind == "Parcelle" else 1)  # les parcelles restent sous le reste
+        self.setZValue(0 if self.ground else 1)  # les surfaces restent sous le reste
         self.resize(data["width"], data["height"])
         self.setPos(data["x"], data["y"])
         self.setRotation(data["rotation"] or 0)
 
     def movable(self):
-        return not self.hitch and (self.kind != "Parcelle" or self.unlocked)
+        return not self.hitch and (not self.ground or self.unlocked)
 
     def update_lock(self):
         self.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable, self.movable())
@@ -74,8 +78,9 @@ class DioramaItem(QGraphicsRectItem):
         self.label.setPos(x, y)
         self.backing.setRect(x - 0.3, y, bounds.width() * scale + 0.6, bounds.height() * scale)
         # Le nom du matériel n'apparaît que dans l'infobulle.
-        self.label.setVisible(self.kind != "Matériel")
-        self.backing.setVisible(self.kind != "Matériel")
+        named = self.kind in ("Parcelle", "Bâtiment")
+        self.label.setVisible(named)
+        self.backing.setVisible(named)
         self.setToolTip(f"{self.kind} : {self.name} — {width:g} × {height:g} cm")
         self.update()
 
@@ -179,15 +184,27 @@ class DioramaPage(QWidget):
         add_bar.addWidget(self.button("＋ Ajouter au plan", self.add_item))
         layout.addLayout(add_bar)
 
-        bar = QHBoxLayout()
-        for text, slot in (("Modifier…", self.edit_item), ("Pivoter 15°", lambda: self.rotate(15)),
-                           ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer l'élément", self.delete_items),
-                           ("Atteler / Dételer", self.toggle_hitch),
-                           ("Table…", self.edit_table), ("Effacer le plan", self.clear_plan),
-                           ("Vue entière", lambda: self.view.show_all()),
-                           ("Vue 3D…", self.show_3d)):
-            bar.addWidget(self.button(text, slot))
-        layout.addLayout(bar)
+        self.history, self.last, self.shown_plan = [], None, None
+        plan_bar = QHBoxLayout()
+        plan_bar.addWidget(QLabel("Plan :"))
+        self.plan_choice = QComboBox()
+        self.plan_choice.activated.connect(lambda index: self.choose_plan())
+        plan_bar.addWidget(self.plan_choice, 1)
+        for text, slot in (("Nouveau…", self.new_plan), ("Dupliquer…", lambda: self.new_plan(True)),
+                           ("Renommer…", self.rename_plan), ("Supprimer le plan", self.delete_plan),
+                           ("Exporter en image…", self.export_image)):
+            plan_bar.addWidget(self.button(text, slot))
+        layout.addLayout(plan_bar)
+
+        for row in ((("Modifier…", self.edit_item), ("Pivoter 15°", lambda: self.rotate(15)),
+                     ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer l'élément", self.delete_items),
+                     ("Atteler / Dételer", self.toggle_hitch)),
+                    (("↶ Annuler", self.undo), ("Table…", self.edit_table), ("Effacer le plan", self.clear_plan),
+                     ("Vue entière", lambda: self.view.show_all()), ("Vue 3D…", self.show_3d))):
+            bar = QHBoxLayout()
+            for text, slot in row:
+                bar.addWidget(self.button(text, slot))
+            layout.addLayout(bar)
 
         self.scene = QGraphicsScene()
         self.items = []
@@ -201,6 +218,9 @@ class DioramaPage(QWidget):
         shortcut = QShortcut(QKeySequence(QKeySequence.Delete), self.view)
         shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         shortcut.activated.connect(self.delete_items)
+        undo = QShortcut(QKeySequence(QKeySequence.Undo), self.view)
+        undo.setContext(Qt.WidgetWithChildrenShortcut)
+        undo.activated.connect(self.undo)
         self.refresh()
 
     def button(self, text, slot):
@@ -222,7 +242,14 @@ class DioramaPage(QWidget):
         for data in diorama_data.load_items():
             self.create_item(data)
         self.follow()
-        self.size_label.setText(f"Table : {width:g} × {depth:g} cm — zoom : deux doigts sur le pavé tactile — parcelle : clic droit pour la déplacer")
+        plan = diorama_data.current_plan()
+        if plan != self.shown_plan:
+            self.history, self.shown_plan = [], plan
+        self.last = [item.data_dict() for item in self.items]
+        self.plan_choice.clear()
+        self.plan_choice.addItems(diorama_data.plans())
+        self.plan_choice.setCurrentText(plan)
+        self.size_label.setText(f"Table : {width:g} × {depth:g} cm — zoom : deux doigts sur le pavé tactile — parcelles et surfaces : clic droit pour les déplacer")
         self.view.fit()
 
     def create_item(self, data):
@@ -236,8 +263,8 @@ class DioramaPage(QWidget):
         View3DDialog(self).exec()
 
     def show_menu(self, item, position):
-        """Clic droit sur une parcelle : c'est le seul moyen de la déplacer."""
-        if item.kind != "Parcelle":
+        """Clic droit sur une surface au sol : c'est le seul moyen de la déplacer."""
+        if not item.ground:
             return
         self.scene.clearSelection()
         item.setSelected(True)
@@ -263,7 +290,7 @@ class DioramaPage(QWidget):
         self.save()
 
     def follow(self):
-        """Replace chaque remorque attelée derrière son véhicule."""
+        """Replace chaque outil attelé devant ou derrière son véhicule."""
         pullers = {item.uid: item for item in self.items}
         for item in self.items:
             puller = pullers.get(item.hitch)
@@ -271,7 +298,9 @@ class DioramaPage(QWidget):
                 item.hitch = ""
             item.update_lock()
             if item.hitch:
-                x, y, angle = hitch.towed_place(puller.geometry_cm(), item.rect().width(), item.rect().height())
+                x, y, angle = hitch.place(puller.geometry_cm(), item.rect().width(), item.rect().height(),
+                                          item.side or hitch.REAR, puller.style.partition(":")[0] in hitch.LOADERS)
+                item.setZValue(2)
                 item.setPos(x, y)
                 item.setRotation(angle)
 
@@ -282,18 +311,20 @@ class DioramaPage(QWidget):
         item = items[0]
         if item.hitch:
             item.hitch = ""
+            item.setZValue(1)
         elif hitch.can_pull(item.kind, item.detail):
-            towed = [other for other in self.items if other.hitch == item.uid]
-            if towed:
-                towed[0].hitch = ""
+            attached = [other for other in self.items if other.hitch == item.uid]
+            if attached:
+                for other in attached:
+                    other.hitch = ""
             else:
-                free = [o for o in self.items if not o.hitch and hitch.can_be_towed(o.kind, o.detail)]
+                free = [o for o in self.items if not o.hitch and o.side]
                 if not free:
-                    QMessageBox.information(self, "Attelage", "Ajoute d'abord une remorque libre sur le plan.")
+                    QMessageBox.information(self, "Attelage", "Ajoute d'abord une remorque ou un outil libre.")
                     return
                 self.nearest(item, free).hitch = item.uid
-        elif hitch.can_be_towed(item.kind, item.detail):
-            busy = {other.hitch for other in self.items}
+        elif item.side:
+            busy = {other.hitch for other in self.items if other.side == item.side}
             free = [o for o in self.items if o.uid not in busy and hitch.can_pull(o.kind, o.detail)]
             if not free:
                 QMessageBox.information(self, "Attelage",
@@ -302,7 +333,7 @@ class DioramaPage(QWidget):
             item.hitch = self.nearest(item, free).uid
         else:
             QMessageBox.information(self, "Attelage",
-                                    "Sélectionne une remorque, un tracteur ou un chariot télescopique.")
+                                    "Sélectionne une remorque, un outil, un tracteur ou un télescopique.")
             return
         self.follow()
         self.save()
@@ -315,7 +346,69 @@ class DioramaPage(QWidget):
 
     def save(self):
         self.follow()
-        diorama_data.save_items([item.data_dict() for item in self.items])
+        data = [item.data_dict() for item in self.items]
+        if data != self.last:
+            if self.last is not None:
+                self.history = self.history[-49:] + [self.last]
+            self.last = data
+        diorama_data.save_items(data)
+
+    def undo(self):
+        if not self.history:
+            QMessageBox.information(self, "Annuler", "Rien à annuler sur ce plan.")
+            return
+        data = self.history.pop()
+        diorama_data.save_items(data)
+        for item in data:  # la taille d'une parcelle ou d'un bâtiment vit sur sa fiche
+            if item["ref_id"] and item["kind"] in ("Parcelle", "Bâtiment"):
+                diorama_data.set_record_size(item["kind"], item["ref_id"], item["width"], item["height"])
+        self.refresh()
+
+    def choose_plan(self):
+        diorama_data.set_current_plan(self.plan_choice.currentText())
+        self.refresh()
+
+    def ask_name(self, title, text=""):
+        name, ok = QInputDialog.getText(self, title, "Nom du plan", QLineEdit.Normal, text)
+        return name if ok else None
+
+    def plan_action(self, action):
+        try:
+            action()
+        except ValueError as error:
+            QMessageBox.warning(self, "Plan", str(error))
+        self.refresh()
+
+    def new_plan(self, duplicate=False):
+        name = self.ask_name("Dupliquer le plan" if duplicate else "Nouveau plan")
+        if name is not None:
+            self.plan_action(lambda: diorama_data.new_plan(name, duplicate))
+
+    def rename_plan(self):
+        name = self.ask_name("Renommer le plan", diorama_data.current_plan())
+        if name is not None:
+            self.plan_action(lambda: diorama_data.rename_plan(name))
+
+    def delete_plan(self):
+        question = f"Supprimer le plan « {diorama_data.current_plan()} » ?"
+        if QMessageBox.question(self, "Confirmation", question) == QMessageBox.Yes:
+            self.plan_action(diorama_data.delete_plan)
+
+    def export_image(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter le plan", str(Path.home() / "diorama.png"),
+                                              "Image PNG (*.png)")
+        if not path:
+            return
+        self.scene.clearSelection()
+        area = self.scene.sceneRect()
+        image = QImage(int(area.width() * 10), int(area.height() * 10), QImage.Format_ARGB32)
+        image.fill(QColor("#f9fbf7"))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.Antialiasing)
+        self.scene.render(painter)
+        painter.end()
+        if not image.save(path if path.lower().endswith(".png") else path + ".png"):
+            QMessageBox.warning(self, "Export impossible", "L'image n'a pas pu être enregistrée.")
 
     def add_item(self):
         index = self.catalog.currentIndex()
