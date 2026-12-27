@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QEvent, QPointF, QRectF
 from PySide6.QtGui import QColor, QBrush, QPen, QPainter, QShortcut, QKeySequence, QPolygonF, QImage
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QDialog, QFormLayout,
+    QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QDialog, QFormLayout,
     QLineEdit, QDoubleSpinBox, QDialogButtonBox, QMessageBox, QGraphicsView, QGraphicsScene,
     QGraphicsRectItem, QGraphicsSimpleTextItem, QMenu,
     QFileDialog, QInputDialog
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 import diorama_data
 import hitch
 import shapes
+import ui_theme
 from ui_view3d import View3DDialog
 
 
@@ -174,47 +175,67 @@ class DioramaPage(QWidget):
     def __init__(self):
         super().__init__()
         layout = QVBoxLayout(self)
-        title = QLabel("Atelier diorama 2D")
-        title.setObjectName("title")
-        layout.addWidget(title)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(10)
+        self.history, self.last, self.shown_plan = [], None, None
+
+        # En-tête : choix du plan, réglages du plan regroupés dans un menu, vue 3D.
+        self.plan_choice = QComboBox()
+        self.plan_choice.setMinimumWidth(170)
+        self.plan_choice.setToolTip("Plan affiché")
+        self.plan_choice.activated.connect(lambda index: self.choose_plan())
+        options = ui_theme.button("Plan et table")
+        menu = QMenu(options)
+        for text, slot in (("Nouveau plan…", self.new_plan), ("Dupliquer le plan…", lambda: self.new_plan(True)),
+                           ("Renommer le plan…", self.rename_plan), (None, None),
+                           ("Exporter en image…", self.export_image), ("Taille de la table…", self.edit_table),
+                           (None, None), ("Effacer le plan…", self.clear_plan),
+                           ("Supprimer le plan…", self.delete_plan)):
+            if text is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(text).triggered.connect(lambda checked=False, s=slot: s())
+        options.setMenu(menu)
+        bar, self.size_label = ui_theme.header(
+            "Diorama", "", [self.plan_choice, options, self.button("Vue 3D", self.show_3d, tip="Voir le plan en volume")])
+        layout.addLayout(bar)
 
         add_bar = QHBoxLayout()
         self.catalog = QComboBox()
+        self.catalog.setMaxVisibleItems(20)
         add_bar.addWidget(self.catalog, 1)
-        add_bar.addWidget(self.button("＋ Ajouter au plan", self.add_item))
+        add_bar.addWidget(self.button("＋ Ajouter au plan", self.add_item, "primary"))
+        add_bar.addSpacing(16)
+        self.undo_button = self.button("↶ Annuler", self.undo, tip="Ctrl+Z")
+        add_bar.addWidget(self.undo_button)
+        add_bar.addWidget(self.button("Vue entière", lambda: self.view.show_all(), tip="Revenir à toute la table"))
         layout.addLayout(add_bar)
 
-        self.history, self.last, self.shown_plan = [], None, None
-        plan_bar = QHBoxLayout()
-        plan_bar.addWidget(QLabel("Plan :"))
-        self.plan_choice = QComboBox()
-        self.plan_choice.activated.connect(lambda index: self.choose_plan())
-        plan_bar.addWidget(self.plan_choice, 1)
-        for text, slot in (("Nouveau…", self.new_plan), ("Dupliquer…", lambda: self.new_plan(True)),
-                           ("Renommer…", self.rename_plan), ("Supprimer le plan", self.delete_plan),
-                           ("Exporter en image…", self.export_image)):
-            plan_bar.addWidget(self.button(text, slot))
-        layout.addLayout(plan_bar)
-
-        for row in ((("Modifier…", self.edit_item), ("Pivoter 15°", lambda: self.rotate(15)),
-                     ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer l'élément", self.delete_items),
-                     ("Atteler / Dételer", self.toggle_hitch)),
-                    (("↶ Annuler", self.undo), ("Table…", self.edit_table), ("Effacer le plan", self.clear_plan),
-                     ("Vue entière", lambda: self.view.show_all()), ("Vue 3D…", self.show_3d))):
-            bar = QHBoxLayout()
-            for text, slot in row:
-                bar.addWidget(self.button(text, slot))
-            layout.addLayout(bar)
+        # Actions sur l'élément choisi, grisées sans sélection.
+        selection_bar = QHBoxLayout()
+        self.selection_label = ui_theme.muted()
+        selection_bar.addWidget(self.selection_label, 1)
+        self.hitch_button = self.button("Atteler", self.toggle_hitch)
+        self.item_actions = [
+            self.button("Modifier…", self.edit_item, tip="Dimensions de l'élément"),
+            self.button("⟳ 15°", lambda: self.rotate(15), tip="Pivoter de 15°"),
+            self.button("⟳ 90°", lambda: self.rotate(90), tip="Pivoter de 90°"),
+        ]
+        delete = self.button("Supprimer", self.delete_items, "danger", "Suppr")
+        for widget in (*self.item_actions, self.hitch_button, delete):
+            selection_bar.addWidget(widget)
+        self.item_actions.append(delete)
+        layout.addLayout(selection_bar)
 
         self.scene = QGraphicsScene()
         self.items = []
+        self.scene.selectionChanged.connect(self.update_actions)
         self.view = DioramaView(self.scene, self.follow, self.released, self.show_menu)
-        self.view.setMinimumHeight(420)
+        self.view.setMinimumHeight(380)
         self.view.setDragMode(QGraphicsView.ScrollHandDrag)
-        layout.addWidget(self.view)
-        self.size_label = QLabel()
-        self.size_label.setObjectName("muted")
-        layout.addWidget(self.size_label)
+        layout.addWidget(self.view, 1)
+        layout.addWidget(ui_theme.muted("Zoom : deux doigts sur le pavé tactile · Clic droit : menu de l'élément · "
+                                        "Parcelles et surfaces : clic droit puis « Déplacer »"))
         shortcut = QShortcut(QKeySequence(QKeySequence.Delete), self.view)
         shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         shortcut.activated.connect(self.delete_items)
@@ -223,10 +244,26 @@ class DioramaPage(QWidget):
         undo.activated.connect(self.undo)
         self.refresh()
 
-    def button(self, text, slot):
-        button = QPushButton(text)
-        button.clicked.connect(lambda checked=False: slot())
-        return button
+    def button(self, text, slot, kind="", tip=""):
+        return ui_theme.button(text, slot, kind, tip)
+
+    def update_actions(self):
+        """Adapte la barre à l'élément choisi."""
+        try:
+            chosen = [item for item in self.items if item.isSelected()]
+            item = chosen[0] if chosen else None
+            for widget in self.item_actions:
+                widget.setEnabled(item is not None)
+            towing = item is not None and any(other.hitch == item.uid for other in self.items)
+            attached = item is not None and bool(item.hitch)
+            self.hitch_button.setText("Dételer" if attached or towing else "Atteler")
+            self.hitch_button.setEnabled(item is not None and bool(
+                attached or item.side or hitch.can_pull(item.kind, item.detail)))
+            self.selection_label.setText(f"Sélection : {item.name}" if item else
+                                         "Clique un élément du plan pour le modifier.")
+            self.undo_button.setEnabled(bool(self.history))
+        except RuntimeError:  # la scène est détruite à la fermeture du logiciel
+            pass
 
     def refresh(self):
         """Recharge le plan et la liste des éléments."""
@@ -249,8 +286,9 @@ class DioramaPage(QWidget):
         self.plan_choice.clear()
         self.plan_choice.addItems(diorama_data.plans())
         self.plan_choice.setCurrentText(plan)
-        self.size_label.setText(f"Table : {width:g} × {depth:g} cm — zoom : deux doigts sur le pavé tactile — parcelles et surfaces : clic droit pour les déplacer")
+        self.size_label.setText(f"Table de {width:g} × {depth:g} cm · échelle 1/32")
         self.view.fit()
+        self.update_actions()
 
     def create_item(self, data):
         item = DioramaItem(data)
@@ -263,14 +301,17 @@ class DioramaPage(QWidget):
         View3DDialog(self).exec()
 
     def show_menu(self, item, position):
-        """Clic droit sur une surface au sol : c'est le seul moyen de la déplacer."""
-        if not item.ground:
-            return
+        """Clic droit : actions de l'élément ; seul moyen de déplacer une surface au sol."""
         self.scene.clearSelection()
         item.setSelected(True)
         menu = QMenu(self)
-        for text, slot in (("Déplacer", lambda: self.unlock(item)), ("Modifier…", self.edit_item),
-                           ("Pivoter 90°", lambda: self.rotate(90)), ("Supprimer", self.delete_items)):
+        entries = [("Modifier…", self.edit_item), ("Pivoter 90°", lambda: self.rotate(90)),
+                   ("Supprimer", self.delete_items)]
+        if item.ground:
+            entries.insert(0, ("Déplacer", lambda: self.unlock(item)))
+        elif item.hitch or item.side or hitch.can_pull(item.kind, item.detail):
+            entries.insert(0, ("Atteler / Dételer", self.toggle_hitch))
+        for text, slot in entries:
             menu.addAction(text).triggered.connect(lambda checked=False, s=slot: s())
         menu.exec(position)
 
@@ -352,6 +393,7 @@ class DioramaPage(QWidget):
                 self.history = self.history[-49:] + [self.last]
             self.last = data
         diorama_data.save_items(data)
+        self.update_actions()
 
     def undo(self):
         if not self.history:
@@ -391,7 +433,7 @@ class DioramaPage(QWidget):
 
     def delete_plan(self):
         question = f"Supprimer le plan « {diorama_data.current_plan()} » ?"
-        if QMessageBox.question(self, "Confirmation", question) == QMessageBox.Yes:
+        if ui_theme.confirm(self, "Supprimer le plan", question, "Supprimer le plan"):
             self.plan_action(diorama_data.delete_plan)
 
     def export_image(self):
@@ -489,7 +531,8 @@ class DioramaPage(QWidget):
             self.refresh()
 
     def clear_plan(self):
-        if QMessageBox.question(self, "Confirmation", "Effacer tout le plan ?") != QMessageBox.Yes:
+        if not ui_theme.confirm(self, "Effacer le plan", "Retirer tous les éléments de ce plan ?",
+                                "Effacer le plan"):
             return
         for item in self.items:
             self.scene.removeItem(item)

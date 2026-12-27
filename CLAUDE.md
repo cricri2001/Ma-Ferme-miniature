@@ -91,8 +91,24 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 
 ### Menu
 - Boutons de navigation exclusifs (`QButtonGroup`), titres en français.
-- Le fond de la barre latérale passe par `QWidget#sidebar` dans `STYLE` : un
-  `setStyleSheet` sur le widget masquerait l'état coché.
+- Le fond de la barre latérale passe par `QWidget#sidebar` dans
+  `ui_theme.STYLE` : un `setStyleSheet` sur le widget masquerait l'état coché.
+- L'ordre des pages suit `NAVIGATION` (`main.py`), raccourcis Ctrl+1 à Ctrl+7.
+
+### Règles d'interface (`design.py`, `ui_theme.py`, refonte UX/UI)
+- Couleurs uniquement dans `design.COLORS` (logiciel et téléphone), contraste
+  4,5:1 au moins ; pas de `setStyleSheet` sur un widget isolé.
+- Boutons créés par `ui_theme.button` : une seule action `primary` par zone,
+  `danger` pour supprimer.
+- En-tête de page par `ui_theme.header` ; texte secondaire par `ui_theme.muted`.
+- Les actions sur une sélection sont grisées tant que rien n'est choisi.
+- Liste vide : un message qui dit quoi faire.
+- Suppressions : `ui_theme.confirm`, bouton nommé d'après l'action, « Annuler »
+  par défaut, nom de l'élément dans la question.
+- Actions rares regroupées dans un menu (diorama : « Plan et table »).
+- Téléphone : cibles de 44 px au moins, rubrique active marquée
+  (`aria-current`), tous les onglets visibles sans défilement horizontal.
+- L'interface tutoie.
 
 ### Interface téléphone (`web_server.py`)
 - Démarre avec le logiciel, port 8765, même base et mêmes photos.

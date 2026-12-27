@@ -2,15 +2,16 @@
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QTableWidgetItem,
     QDialog, QFormLayout, QLineEdit, QComboBox, QDoubleSpinBox, QTextEdit, QMessageBox,
-    QHeaderView, QListWidget, QListWidgetItem
+    QHeaderView, QListWidget, QListWidgetItem, QScrollArea
 )
 
 import records
 import search
+import ui_theme
 from image_search import choose_commons_image
 from schema import IMAGE_TABLES, format_value
 from ui_images import load_pixmap
@@ -23,8 +24,17 @@ class RecordDialog(QDialog):
         hidden = records.hidden_keys(table)
         fields = [field for field in fields if field[0] not in hidden]
         self.setWindowTitle(title)
-        self.setMinimumWidth(360)
-        self.form = QFormLayout(self)
+        self.setMinimumWidth(460)
+        self.resize(520, 640)
+        outer = QVBoxLayout(self)
+        outer.addWidget(ui_theme.muted("* champ obligatoire"))
+        body = QWidget()
+        self.form = QFormLayout(body)
+        self.form.setVerticalSpacing(10)
+        scroll = QScrollArea()  # les longues fiches restent utilisables sur un petit écran
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
         self.inputs = {}
         self.image_path = ""
         self.image_credit = ""
@@ -33,16 +43,12 @@ class RecordDialog(QDialog):
         for key, label, kind, options in fields:
             if kind == "image":
                 self.photo = QLabel("Aucune photo")
-                choose = QPushButton("Choisir une photo…")
-                choose.setAutoDefault(False)
-                choose.clicked.connect(self.choose_image)
+                choose = ui_theme.button("Choisir une photo…", self.choose_image)
                 self.form.addRow(label, self.photo)
                 self.form.addRow("", choose)
                 turns = QHBoxLayout()
                 for text, angle in (("⟲ Pivoter à gauche", -90), ("⟳ Pivoter à droite", 90)):
-                    turn = QPushButton(text)
-                    turn.setAutoDefault(False)
-                    turn.clicked.connect(lambda checked=False, a=angle: self.rotate(a))
+                    turn = ui_theme.button(text, lambda a=angle: self.rotate(a))
                     turns.addWidget(turn)
                 self.form.addRow("", turns)
                 continue
@@ -58,16 +64,19 @@ class RecordDialog(QDialog):
                 widget.setMaximumHeight(80)
             else:
                 widget = QLineEdit()
+                if key.endswith("_date"):
+                    widget.setPlaceholderText("JJ/MM/AAAA")
             self.inputs[key] = widget
-            self.form.addRow(label, widget)
+            self.form.addRow(label + (" *" if key == "name" else ""), widget)
         buttons = QHBoxLayout()
-        save = QPushButton("Enregistrer")
-        cancel = QPushButton("Annuler")
-        save.clicked.connect(self.accept)
-        cancel.clicked.connect(self.reject)
-        buttons.addWidget(save)
+        buttons.addStretch()
+        cancel = ui_theme.button("Annuler", self.reject)
+        save = ui_theme.button("Enregistrer", self.accept, "primary")
+        save.setAutoDefault(True)
+        save.setDefault(True)  # touche Entrée
         buttons.addWidget(cancel)
-        self.form.addRow(buttons)
+        buttons.addWidget(save)
+        outer.addLayout(buttons)
 
     def load(self, record):
         """Remplit le formulaire avec une fiche existante."""
@@ -123,6 +132,7 @@ class RecordDialog(QDialog):
     def accept(self):
         if "name" in self.inputs and not self.inputs["name"].text().strip():
             QMessageBox.warning(self, "Champ obligatoire", "Merci de renseigner le nom.")
+            self.inputs["name"].setFocus()
             return
         sizes = {key: self.inputs[key].value() for key in ("width", "length") if key in self.inputs}
         dates = {key: self.inputs[key].text() for key, _ in records.DATE_FIELDS if key in self.inputs}
@@ -174,14 +184,13 @@ class DetailDialog(QDialog):
         self.thumbs.currentItemChanged.connect(lambda current, previous: self.show_large())
         layout.addWidget(self.thumbs)
         photo_bar = QHBoxLayout()
-        for text, slot in (("Ajouter une photo…", self.add_photo), ("Choisir comme principale", self.set_main),
-                           ("Supprimer la photo", self.remove_photo)):
-            photo_bar.addWidget(self.button(text, slot))
+        photo_bar.addWidget(self.button("＋ Ajouter une photo…", self.add_photo))
+        photo_bar.addWidget(self.button("Photo principale", self.set_main, tip="Choisir comme principale"))
+        photo_bar.addWidget(self.button("⟲", lambda: self.rotate(-90), tip="Pivoter à gauche"))
+        photo_bar.addWidget(self.button("⟳", lambda: self.rotate(90), tip="Pivoter à droite"))
+        photo_bar.addStretch()
+        photo_bar.addWidget(self.button("Supprimer la photo", self.remove_photo, "danger"))
         layout.addLayout(photo_bar)
-        turns = QHBoxLayout()
-        turns.addWidget(self.button("⟲ Pivoter à gauche", lambda: self.rotate(-90)))
-        turns.addWidget(self.button("⟳ Pivoter à droite", lambda: self.rotate(90)))
-        layout.addLayout(turns)
         self.details = QLabel()
         self.details.setTextFormat(Qt.PlainText)
         self.details.setWordWrap(True)
@@ -189,16 +198,14 @@ class DetailDialog(QDialog):
         layout.addWidget(self.details)
         layout.addStretch()
         bar = QHBoxLayout()
-        bar.addWidget(self.button("Modifier la fiche…", self.edit))
+        bar.addStretch()
         bar.addWidget(self.button("Fermer", self.accept))
+        bar.addWidget(self.button("Modifier la fiche…", self.edit, "primary"))
         layout.addLayout(bar)
         self.refresh()
 
-    def button(self, text, slot):
-        button = QPushButton(text)
-        button.setAutoDefault(False)
-        button.clicked.connect(lambda checked=False: slot())
-        return button
+    def button(self, text, slot, kind="", tip=""):
+        return ui_theme.button(text, slot, kind, tip)
 
     def refresh(self):
         record = records.get(self.page.table_name, self.record_id)
@@ -259,7 +266,8 @@ class DetailDialog(QDialog):
 
     def remove_photo(self):
         photo = self.current_photo()
-        if photo and QMessageBox.question(self, "Confirmation", "Supprimer cette photo ?") == QMessageBox.Yes:
+        if photo and ui_theme.confirm(self, "Supprimer la photo", "Supprimer définitivement cette photo ?",
+                                      "Supprimer"):
             records.remove_photo(self.page.table_name, self.record_id, photo["id"])
             self.refresh()
 
@@ -278,26 +286,18 @@ class TablePage(QWidget):
         self.fields = spec["fields"]
         self.rows = []
         layout = QVBoxLayout(self)
-        header = QHBoxLayout()
-        heading = QLabel(self.title)
-        heading.setObjectName("title")
-        header.addWidget(heading)
-        header.addStretch()
-        actions = [("＋ Ajouter", self.add_record), ("Modifier", self.edit_record),
-                   ("Supprimer", self.delete_record)]
-        if table in IMAGE_TABLES:
-            actions.insert(1, ("Fiche", self.show_record))
-        if table == "wishlist":
-            actions.insert(1, ("Acheté", self.buy_record))
-        for text, slot in actions:
-            button = QPushButton(text)
-            button.clicked.connect(lambda checked=False, s=slot: s())
-            header.addWidget(button)
-        layout.addLayout(header)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(12)
+        add_text = {"equipment": "＋ Ajouter un matériel", "wishlist": "＋ Ajouter un souhait",
+                    "fields": "＋ Ajouter une parcelle", "buildings": "＋ Ajouter un bâtiment"}[table]
+        add = ui_theme.button(add_text, self.add_record, "primary", "Ctrl+N")
+        bar, self.count = ui_theme.header(self.title, "", [add])
+        layout.addLayout(bar)
 
         filters = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Rechercher (nom, marque, référence…)")
+        self.search.setPlaceholderText("🔍  Rechercher (nom, marque, référence…)")
+        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda text: self.apply_filter())
         filters.addWidget(self.search, 1)
         self.combos = {}
@@ -315,14 +315,52 @@ class TablePage(QWidget):
         self.grid.setHorizontalHeaderLabels(["ID"] + [c[1] for c in self.columns])
         self.grid.setColumnHidden(0, True)
         self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.grid.verticalHeader().setVisible(False)
+        self.grid.setAlternatingRowColors(True)
+        self.grid.setShowGrid(False)
         self.grid.setSelectionBehavior(QTableWidget.SelectRows)
         self.grid.setSelectionMode(QTableWidget.SingleSelection)
         self.grid.setEditTriggers(QTableWidget.NoEditTriggers)
         if table in IMAGE_TABLES:
             self.grid.setIconSize(QSize(96, 72))
         self.grid.cellDoubleClicked.connect(lambda row, column: self.edit_record())
-        layout.addWidget(self.grid)
+        layout.addWidget(self.grid, 1)
+        self.empty = QLabel()
+        self.empty.setObjectName("empty")
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setWordWrap(True)
+        layout.addWidget(self.empty, 1)
+
+        # Actions sur la ligne choisie : grisées tant que rien n'est sélectionné.
+        actions = QHBoxLayout()
+        chosen = []
+        if table in IMAGE_TABLES:
+            chosen.append(ui_theme.button("Ouvrir la fiche", self.show_record))
+        chosen.append(ui_theme.button("Modifier…", self.edit_record, tip="Double-clic"))
+        if table == "wishlist":
+            chosen.append(ui_theme.button("✓ Acheté", self.buy_record, tip="Déplacer vers le matériel"))
+        delete = ui_theme.button("Supprimer", self.delete_record, "danger", "Suppr")
+        for widget in chosen:
+            actions.addWidget(widget)
+        actions.addStretch()
+        actions.addWidget(delete)
+        layout.addLayout(actions)
+        self.row_actions = [*chosen, delete]
+        self.grid.itemSelectionChanged.connect(self.update_actions)
+
+        for keys, widget, slot in ((QKeySequence.New, self, self.add_record),
+                                   (QKeySequence.Find, self, self.search.setFocus),
+                                   (QKeySequence.Delete, self.grid, self.delete_record)):
+            shortcut = QShortcut(QKeySequence(keys), widget)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(slot)
         self.refresh()
+
+    def update_actions(self):
+        row = self.grid.currentRow()
+        chosen = row >= 0 and not self.grid.isRowHidden(row) and bool(self.grid.selectedItems())
+        for widget in self.row_actions:
+            widget.setEnabled(bool(chosen))
 
     def refresh(self):
         self.rows = records.rows(self.table_name)
@@ -352,6 +390,14 @@ class TablePage(QWidget):
             if hidden and r == self.grid.currentRow():
                 self.grid.clearSelection()
                 self.grid.setCurrentCell(-1, -1)
+        shown = sum(1 for row in self.rows if search.matches(row, self.spec, self.search.text(), chosen))
+        total = len(self.rows)
+        self.count.setText(f"{total} fiche(s)" if shown == total else f"{shown} sur {total} fiche(s) affichée(s)")
+        self.grid.setVisible(shown > 0)
+        self.empty.setVisible(shown == 0)
+        self.empty.setText("Aucune fiche ne correspond à la recherche ou aux filtres." if total else
+                           "Aucune fiche pour l'instant.\nUtilise le bouton « Ajouter » en haut à droite.")
+        self.update_actions()
 
     def selected_id(self):
         row = self.grid.currentRow()
@@ -401,7 +447,9 @@ class TablePage(QWidget):
         record_id = self.selected_id()
         if record_id is None:
             return
-        if QMessageBox.question(self, "Acheté", "Ajouter ce modèle au matériel ?") == QMessageBox.Yes:
+        name = records.get(self.table_name, record_id)
+        if name and ui_theme.confirm(self, "Acheté", f"Ajouter « {name['name']} » au matériel ?",
+                                     "Ajouter au matériel", danger=False):
             records.buy_wish(record_id)
             self.refresh()
 
@@ -409,6 +457,9 @@ class TablePage(QWidget):
         record_id = self.selected_id()
         if record_id is None:
             return
-        if QMessageBox.question(self, "Confirmation", "Supprimer cet élément ?") == QMessageBox.Yes:
+        record = records.get(self.table_name, record_id)
+        if record and ui_theme.confirm(
+                self, "Supprimer la fiche",
+                f"Supprimer « {record['name']} » ? La fiche et ses photos seront perdues.", "Supprimer"):
             records.delete(self.table_name, record_id)
             self.refresh()

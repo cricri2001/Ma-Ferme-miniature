@@ -4,34 +4,31 @@ import threading
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QBrush, QDesktopServices
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, QTableWidgetItem, QHeaderView,
     QInputDialog, QMessageBox
 )
 
 import cotations
+import ui_theme
 
 
 class CotationsPage(QWidget):
     def __init__(self):
         super().__init__()
         layout = QVBoxLayout(self)
-        header = QHBoxLayout()
-        title = QLabel("Cotations des cultures")
-        title.setObjectName("title")
-        header.addWidget(title)
-        header.addStretch()
-        self.update_button = QPushButton("↻  Actualiser")
-        self.update_button.clicked.connect(lambda checked=False: self.download())
-        header.addWidget(self.update_button)
-        live = QPushButton("Cours Euronext (Terre-net)")
-        live.clicked.connect(lambda checked=False: QDesktopServices.openUrl(QUrl(cotations.LIVE_URL)))
-        header.addWidget(live)
-        layout.addLayout(header)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(12)
+        live = ui_theme.button("Cours Euronext (Terre-net)",
+                               lambda: QDesktopServices.openUrl(QUrl(cotations.LIVE_URL)),
+                               tip="S'ouvre dans le navigateur")
+        self.update_button = ui_theme.button("↻  Actualiser", self.download, "primary")
+        bar, _ = ui_theme.header("Cotations", "Cours des cultures en France", [live, self.update_button])
+        layout.addLayout(bar)
         manual = QHBoxLayout()
-        for text, slot in (("Saisir un cours…", self.add_quote), ("Supprimer la saisie", self.delete_quote)):
-            button = QPushButton(text)
-            button.clicked.connect(lambda checked=False, s=slot: s())
-            manual.addWidget(button)
+        manual.addWidget(ui_theme.button("＋ Saisir un cours…", self.add_quote))
+        self.delete_button = ui_theme.button("Supprimer la saisie", self.delete_quote, "danger",
+                                             "Sélectionne une ligne « Saisie manuelle »")
+        manual.addWidget(self.delete_button)
         manual.addStretch()
         layout.addLayout(manual)
         self.rows = []
@@ -45,7 +42,13 @@ class CotationsPage(QWidget):
         self.grid.setHorizontalHeaderLabels(columns)
         self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.grid.setEditTriggers(QTableWidget.NoEditTriggers)
-        layout.addWidget(self.grid)
+        self.grid.verticalHeader().setVisible(False)
+        self.grid.setAlternatingRowColors(True)
+        self.grid.setShowGrid(False)
+        self.grid.setSelectionBehavior(QTableWidget.SelectRows)
+        self.grid.setSelectionMode(QTableWidget.SingleSelection)
+        self.grid.itemSelectionChanged.connect(self.update_actions)
+        layout.addWidget(self.grid, 1)
         note = QLabel("Prix de gros hebdomadaires en France, hors TVA. Ce ne sont pas des cours en direct.\n"
                       + cotations.SOURCE)
         note.setObjectName("muted")
@@ -108,6 +111,11 @@ class CotationsPage(QWidget):
         cotations.delete_manual(self.rows[index]["manual_id"])
         self.show_data()
 
+    def update_actions(self):
+        index = self.grid.currentRow()
+        self.delete_button.setEnabled(0 <= index < len(self.rows) and "manual_id" in self.rows[index]
+                                      and bool(self.grid.selectedItems()))
+
     def show_data(self):
         if self.worker is not None:
             return
@@ -128,3 +136,4 @@ class CotationsPage(QWidget):
             if row["change"]:
                 color = "#2f7d32" if row["change"] > 0 else "#b3352b"
                 self.grid.item(r, 4).setForeground(QBrush(QColor(color)))
+        self.update_actions()

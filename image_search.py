@@ -89,8 +89,10 @@ class ImageSearchDialog(QDialog):
         self.more.setEnabled(False)
         actions.addWidget(self.more)
         actions.addStretch()
-        actions.addWidget(self._button("Utiliser cette image", self.accept_selection))
         actions.addWidget(self._button("Annuler", self.reject))
+        use = self._button("Utiliser cette image", self.accept_selection)
+        use.setProperty("kind", "primary")
+        actions.addWidget(use)
         layout.addLayout(actions)
         if query:
             self.run_search()

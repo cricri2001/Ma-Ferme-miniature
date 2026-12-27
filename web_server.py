@@ -12,6 +12,7 @@ import socket
 import threading
 import time
 import urllib.parse
+from string import Template
 import uuid
 from email import policy
 from email.parser import BytesParser
@@ -24,6 +25,7 @@ import view3d
 import database
 import diorama_data
 import pwa
+from design import COLORS
 import records
 import search
 import shapes
@@ -32,25 +34,34 @@ from schema import IMAGE_TABLES, TABLES, format_value, money
 
 PORT = 8765
 
-STYLE = """
-body{margin:0;font-family:sans-serif;background:#eef2ed;color:#243328}
-nav{display:flex;flex-wrap:wrap;background:#263d30}
-nav a{color:white;padding:14px 10px;text-decoration:none;flex:1;text-align:center}
-main{padding:14px;max-width:640px;margin:auto}
-.card{display:flex;gap:12px;align-items:center;background:white;border-radius:8px;
-padding:12px;margin:10px 0;text-decoration:none;color:inherit}
-.card img{width:88px;height:66px;object-fit:cover;border-radius:4px}
-label{display:block;margin-top:12px;font-weight:600}
-input,select,textarea{box-sizing:border-box;width:100%;font-size:16px;padding:10px;
-border:1px solid #cbd7cb;border-radius:6px;background:white}
-button,.button{display:block;box-sizing:border-box;width:100%;margin-top:16px;padding:13px;
-border:0;border-radius:6px;background:#356b45;color:white;font-size:16px;text-align:center;text-decoration:none}
-.danger{background:#9b3b32}.error{color:#9b3b32;font-weight:700}
+STYLE = Template("""
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;font-size:16px;line-height:1.4;background:$bg;color:$text}
+nav{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;background:$sidebar}
+nav a{color:$sidebar_text;min-height:44px;padding:12px 4px 8px;text-decoration:none;flex:1 0 25%;
+text-align:center;white-space:nowrap;border-bottom:4px solid transparent}
+nav a[aria-current]{background:$sidebar_active;border-bottom-color:$accent;font-weight:700}
+main{padding:16px;max-width:640px;margin:auto}
+h1{font-size:24px;margin:8px 0 12px}h2{font-size:19px;margin:28px 0 8px}
+.card{display:flex;gap:12px;align-items:center;background:$surface;border:1px solid $border;border-radius:10px;
+padding:14px;margin:10px 0;text-decoration:none;color:inherit;min-height:48px}
+.card img{width:88px;height:66px;object-fit:cover;border-radius:6px}
+small,.muted{color:$muted}
+label{display:block;margin-top:14px;font-weight:600}
+input,select,textarea{width:100%;font-size:16px;padding:11px;margin-top:4px;min-height:48px;
+border:1px solid $border_strong;border-radius:8px;background:$surface;color:$text}
+button,.button{display:block;width:100%;margin-top:14px;padding:13px;min-height:48px;cursor:pointer;
+border:1px solid $primary;border-radius:8px;background:$primary;color:white;font-size:16px;font-weight:600;
+text-align:center;text-decoration:none}
+.secondary,.turns button{background:$surface;color:$text;border-color:$border_strong}
+.danger{background:$surface;color:$danger;border-color:$danger}.error{color:$danger;font-weight:700}
+:focus-visible{outline:3px solid $focus;outline-offset:2px}
 .photo,svg{width:100%;height:auto;border-radius:8px}
 .frame{display:block;aspect-ratio:1}.frame img{width:100%;height:100%;object-fit:contain}
 .turns{display:flex;gap:8px}.turns form{flex:1}
-svg{background:white}.filters button{margin-top:8px}
-"""
+svg{background:$surface}.filters button{margin-top:8px}
+summary{min-height:48px;padding:13px 2px;cursor:pointer;font-weight:600}
+""").substitute(COLORS)
 
 
 def esc(value):
@@ -158,7 +169,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def page(self, content, status=200, menu=True):
         links = [("/", "Accueil")] + [("/" + k, v["title"]) for k, v in TABLES.items()] + [("/diorama", "Diorama"), ("/cotations", "Cours")]
-        nav = "<nav>" + "".join(f'<a href="{u}">{t}</a>' for u, t in links) + "</nav>" if menu else ""
+        section = "/" + (self.parts() or [""])[0]
+        section = "/diorama" if section == "/diorama3d" else section
+        nav = "<nav aria-label='Rubriques'>" + "".join(
+            f'<a href="{u}"' + (' aria-current="page"' if u == section else "") + f'>{t}</a>'
+            for u, t in links) + "</nav>" if menu else ""
         self.reply(("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"
                     "<meta name='viewport' content='width=device-width,initial-scale=1'>"
                     f"<title>MiniFarm</title>{pwa.HEAD}<style>{STYLE}</style></head><body>{nav}<main>{content}</main></body></html>"
@@ -254,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         for table, spec in TABLES.items():
             value = figures.get(table + "_value")
             total = f" — {money(value)}" if value else ""
-            cards.append(f"<a class='card' href='/{table}'><b>{spec['title']}</b> : {figures[table]}{total}</a>")
+            cards.append(f"<a class='card' href='/{table}'><div><b>{spec['title']}</b> : {figures[table]}{total}</div></a>")
         due = "".join(f"<div class='card'><div>📅 {esc(text)}</div></div>" for text in records.reminders())
         self.page("<h1>Ma ferme miniature</h1>" + due + "".join(cards))
 
@@ -267,6 +282,11 @@ class Handler(BaseHTTPRequestHandler):
         for key, label, options in search.filter_fields(spec):
             controls += f"<select name='{key}'><option value=''>{esc(label)} : tous</option>" + "".join(
                 f"<option{' selected' if o == filters[key] else ''}>{esc(o)}</option>" for o in options) + "</select>"
+        # Filtres repliés pour laisser voir la liste ; ouverts quand l'un d'eux agit.
+        active = " open" if any(filters.values()) else ""
+        search_box, _, selects = controls.partition("<select")
+        if selects:
+            controls = f"{search_box}<details{active}><summary>Filtres</summary><select{selects}</details>"
         cards = []
         for row in records.rows(table):
             if not search.matches(row, spec, text, filters):
@@ -282,8 +302,8 @@ class Handler(BaseHTTPRequestHandler):
             cards.append(f"<a class='card' href='/{table}/{row['id']}'>{picture}"
                          f"<div><b>{esc(row['name'])}</b><br><small>{details}</small></div></a>")
         self.page(f"<h1>{spec['title']}</h1><a class='button' href='/{table}/nouveau'>＋ Ajouter</a>"
-                  f"<form class='filters' method='get' action='/{table}'>{controls}<button>Filtrer</button></form>"
-                  + ("".join(cards) or "<p>Aucune fiche.</p>"))
+                  f"<form class='filters' method='get' action='/{table}'>{controls}<button class='secondary'>Rechercher</button></form>"
+                  + ("".join(cards) or "<p class='muted'>Aucune fiche à afficher.</p>"))
 
     def gallery(self, table, record_id):
         """Photos d'une fiche enregistrée, avec ajout et suppression."""

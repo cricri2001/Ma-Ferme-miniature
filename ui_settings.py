@@ -1,12 +1,13 @@
 """Paramètres du logiciel."""
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QMessageBox, QPushButton
+    QCheckBox, QDialog, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QMessageBox, QVBoxLayout
 )
 
 import cotations
 import diorama_data
 import exporter_photos
 import records
+import ui_theme
 
 
 class SettingsDialog(QDialog):
@@ -14,35 +15,42 @@ class SettingsDialog(QDialog):
         super().__init__(window)
         self.window_ = window
         self.setWindowTitle("Paramètres")
-        layout = QFormLayout(self)
+        self.setMinimumWidth(480)
+        layout = QVBoxLayout(self)
+
+        def group(title):
+            box = QGroupBox(title)
+            layout.addWidget(box)
+            return QFormLayout(box)
+
+        entry = group("Saisie et cotations")
         self.current_only = QCheckBox("Seulement les cultures en cours")
         self.current_only.setChecked(cotations.current_only())
-        layout.addRow("Cotations", self.current_only)
+        entry.addRow("Cotations", self.current_only)
         self.by_size = QCheckBox("Saisir la largeur et la longueur (sinon la surface)")
         self.by_size.setChecked(records.fields_by_size())
-        layout.addRow("Parcelles", self.by_size)
+        entry.addRow("Parcelles", self.by_size)
+        table = group("Table du diorama")
         self.sizes = []
-        for label, value in zip(("Largeur de la table (cm)", "Profondeur de la table (cm)"),
-                                diorama_data.table_size()):
+        for label, value in zip(("Largeur (cm)", "Profondeur (cm)"), diorama_data.table_size()):
             box = QDoubleSpinBox()
             box.setRange(20, 2000)
             box.setValue(value)
-            layout.addRow(label, box)
+            table.addRow(label, box)
             self.sizes.append(box)
-        shortcut = QPushButton("Créer l'icône sur le bureau")
-        shortcut.clicked.connect(lambda checked=False: window.add_shortcut())
-        layout.addRow("Lancement", shortcut)
-        export = QPushButton("Exporter les photos (zip)")
-        export.clicked.connect(lambda checked=False: self.export_photos())
-        layout.addRow("Visuels", export)
+        tools = group("Outils")
+        tools.addRow("Lancement", ui_theme.button("Créer l'icône sur le bureau", window.add_shortcut))
+        tools.addRow("Visuels", ui_theme.button("Exporter les photos (zip)", self.export_photos))
         if window.web is not None:
-            renew = QPushButton("Changer le code d'accès")
-            renew.clicked.connect(lambda checked=False: self.renew_code())
-            layout.addRow("Téléphone", renew)
-        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addRow(buttons)
+            tools.addRow("Téléphone", ui_theme.button("Changer le code d'accès", self.renew_code))
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        buttons.addWidget(ui_theme.button("Annuler", self.reject))
+        save = ui_theme.button("Enregistrer", self.accept, "primary")
+        save.setAutoDefault(True)
+        save.setDefault(True)
+        buttons.addWidget(save)
+        layout.addLayout(buttons)
 
     def export_photos(self):
         try:
