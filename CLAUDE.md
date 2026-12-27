@@ -124,6 +124,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Diorama en consultation seule : le logiciel réécrit tout le plan à chaque
   sauvegarde.
 - Icône de bureau : `shortcut.py`, écrit uniquement hors du dépôt.
+- Icône de l'application (fenêtre, bureau, téléphone) : photo choisie par
+  l'utilisateur, `icons/icon-{192,256,512}.png`, lue par `pwa.icon()`.
 
 ### Base de données (`database.py`)
 - Depuis les sources : `minifarm.db` à côté du code. Version compilée : dossier

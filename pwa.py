@@ -3,6 +3,9 @@ import json
 import struct
 import zlib
 from functools import lru_cache
+from pathlib import Path
+
+ICONS = Path(__file__).resolve().parent / "icons"
 
 MANIFEST = json.dumps({
     "name": "Ma ferme miniature",
@@ -56,7 +59,10 @@ def _color(x, y):
 
 @lru_cache(maxsize=None)
 def icon(size):
-    """Image PNG de l'icône, produite sans bibliothèque externe."""
+    """Image PNG de l'icône : la photo de `icons/`, sinon un tracteur dessiné."""
+    photo = ICONS / f"icon-{size}.png"
+    if photo.is_file():
+        return photo.read_bytes()
     rows = b"".join(
         b"\x00" + bytes(v for i in range(size)
                         for v in _color((i + 0.5) * 100 / size, (j + 0.5) * 100 / size))
