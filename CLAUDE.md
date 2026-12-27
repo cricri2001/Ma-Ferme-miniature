@@ -126,6 +126,9 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - Icône de bureau : `shortcut.py`, écrit uniquement hors du dépôt.
 - Icône de l'application (fenêtre, bureau, téléphone) : photo choisie par
   l'utilisateur, `icons/icon-{192,256,512}.png`, lue par `pwa.icon()`.
+  Elle vaut pour toute installation : inscription au menu à chaque démarrage
+  (`shortcut.register()`, Linux et barre des tâches Windows), `icons/app.ico`
+  et `--add-data icons` dans `build.sh` / `build.bat`.
 
 ### Base de données (`database.py`)
 - Depuis les sources : `minifarm.db` à côté du code. Version compilée : dossier

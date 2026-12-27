@@ -12,7 +12,7 @@ import records
 import ui_theme
 from database import initialize
 from schema import TABLES, money
-from shortcut import create_shortcut
+from shortcut import create_shortcut, register
 from ui_cotations import CotationsPage
 from ui_diorama import DioramaPage
 from ui_records import TablePage
@@ -211,6 +211,10 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("MiniFarmManager")
     app.setDesktopFileName("minifarm")
+    try:
+        register()
+    except OSError:
+        pass  # l'icône ne doit jamais empêcher le démarrage
     pixmap = QPixmap()
     pixmap.loadFromData(pwa.icon(256))
     app.setWindowIcon(QIcon(pixmap))

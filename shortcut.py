@@ -27,7 +27,8 @@ def _quote(value):
     return '"' + value.replace("\\", "\\\\").replace("%", "%%") + '"'
 
 
-def _linux():
+def _linux_entry():
+    """Inscrit le logiciel et son icône au menu des applications ; renvoie la fiche."""
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     icon = data / "icons" / "minifarm.png"
     icon.parent.mkdir(parents=True, exist_ok=True)
@@ -38,6 +39,21 @@ def _linux():
     menu = data / "applications" / "minifarm.desktop"
     menu.parent.mkdir(parents=True, exist_ok=True)
     menu.write_text(entry, encoding="utf-8")
+    return entry
+
+
+def register():
+    """À chaque démarrage : l'icône du logiciel apparaît sans rien avoir à faire."""
+    if os.name == "nt":
+        # Sans cet identifiant, la barre des tâches montre l'icône de Python.
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MiniFarmManager")
+    elif sys.platform.startswith("linux"):
+        _linux_entry()
+
+
+def _linux():
+    entry = _linux_entry()
     try:
         found = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, timeout=10).stdout.strip()
     except (OSError, subprocess.SubprocessError):
