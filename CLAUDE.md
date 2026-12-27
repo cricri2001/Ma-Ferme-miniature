@@ -40,6 +40,8 @@ personnel, non destinée à la diffusion. Interface et commentaires en français
 - La culture d'une parcelle se choisit dans la liste `CROPS` (`schema.py`) ;
   une ancienne valeur hors liste est conservée.
 - Souhaits (`wishlist`) : « Acheté » déplace la fiche et ses photos.
+- « Où acheter ? » (`shops.py`, logiciel et téléphone) : liens de recherche
+  ouverts dans le navigateur, sans lecture automatique des sites.
 
 ### Outils et paramètres
 - Gammes d'outils : une seule liste, `TOOL_RANGES` (`schema.py`). Une gamme

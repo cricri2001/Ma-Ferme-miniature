@@ -29,6 +29,7 @@ from design import COLORS
 import records
 import search
 import shapes
+import shops
 from records import query
 from schema import IMAGE_TABLES, TABLES, format_value, money
 
@@ -356,6 +357,9 @@ class Handler(BaseHTTPRequestHandler):
             if table in IMAGE_TABLES:
                 extra += self.gallery(table, record_id)
             if table == "wishlist":
+                extra += "<h2>Où l'acheter</h2>" + "".join(
+                    f"<a class='button secondary' href='{esc(url)}' target='_blank' rel='noopener'>{esc(label)}</a>"
+                    for _, label, url in shops.links(shops.query_for(record)))
                 extra += (f"<form method='post' action='/wishlist/{record_id}/acheter' "
                           "onsubmit=\"return confirm('Ajouter au matériel ?')\">"
                           "<button>Acheté : ajouter au matériel</button></form>")

@@ -15,6 +15,7 @@ import ui_theme
 from image_search import choose_commons_image
 from schema import IMAGE_TABLES, format_value
 from ui_images import load_pixmap
+from ui_shops import ShopsDialog
 
 
 class RecordDialog(QDialog):
@@ -199,6 +200,8 @@ class DetailDialog(QDialog):
         layout.addStretch()
         bar = QHBoxLayout()
         bar.addStretch()
+        if page.table_name == "wishlist":
+            bar.addWidget(self.button("🔎 Où acheter ?", lambda: page.find_shops(self.record_id)))
         bar.addWidget(self.button("Fermer", self.accept))
         bar.addWidget(self.button("Modifier la fiche…", self.edit, "primary"))
         layout.addLayout(bar)
@@ -338,6 +341,7 @@ class TablePage(QWidget):
             chosen.append(ui_theme.button("Ouvrir la fiche", self.show_record))
         chosen.append(ui_theme.button("Modifier…", self.edit_record, tip="Double-clic"))
         if table == "wishlist":
+            chosen.append(ui_theme.button("🔎 Où acheter ?", self.shop_record, tip="Chercher sur internet"))
             chosen.append(ui_theme.button("✓ Acheté", self.buy_record, tip="Déplacer vers le matériel"))
         delete = ui_theme.button("Supprimer", self.delete_record, "danger", "Suppr")
         for widget in chosen:
@@ -442,6 +446,16 @@ class TablePage(QWidget):
         if record_id is not None:
             DetailDialog(self, record_id).exec()
             self.refresh()
+
+    def shop_record(self):
+        record_id = self.selected_id()
+        if record_id is not None:
+            self.find_shops(record_id)
+
+    def find_shops(self, record_id):
+        record = records.get(self.table_name, record_id)
+        if record:
+            ShopsDialog(record, self).exec()
 
     def buy_record(self):
         record_id = self.selected_id()
